@@ -21,7 +21,7 @@ import {
   resolvePeriodIncome,
   settlePeriodIncomeAtOnboarding,
   spendByCategory as getSpendByCategory
-} from "./finance-core.js?v=1.1.133";
+} from "./finance-core.js?v=1.1.134";
 import {
   SMALL_EXPENSE_THRESHOLD,
   activityStreak,
@@ -39,12 +39,12 @@ import {
   periodMovements,
   smallExpenses,
   weekdayPattern
-} from "./movements.js?v=1.1.133";
-import { isStale, looksLikeEarlyPay, looksLikePay, readSuggestions, unreadableNotifications } from "./bank-notifications.js?v=1.1.133";
-import { categoryIntent, suggestCategory } from "./categorize.js?v=1.1.133";
-import { bankBoxKey, matchPockets, missingCandidates, readPocketsFromScreens, reconcileRows, reconcileStatus, reconcileSummary } from "./reconcile.js?v=1.1.133";
-import { periodExportMarkdown, periodReview } from "./period-review.js?v=1.1.133";
-import { duePlans, normalizeRepeat, plannedTotal, registerOccurrence, skipOccurrence, undoOccurrence } from "./planned.js?v=1.1.133";
+} from "./movements.js?v=1.1.134";
+import { isStale, looksLikeEarlyPay, looksLikePay, readSuggestions, unreadableNotifications } from "./bank-notifications.js?v=1.1.134";
+import { categoryIntent, suggestCategory } from "./categorize.js?v=1.1.134";
+import { bankBoxKey, matchPockets, missingCandidates, readPocketsFromScreens, reconcileRows, reconcileStatus, reconcileSummary } from "./reconcile.js?v=1.1.134";
+import { periodExportMarkdown, periodReview } from "./period-review.js?v=1.1.134";
+import { duePlans, normalizeRepeat, plannedTotal, registerOccurrence, skipOccurrence, undoOccurrence } from "./planned.js?v=1.1.134";
 import {
   DEFAULT_MERCHANT,
   DEFAULT_REMINDER_TIME,
@@ -93,7 +93,7 @@ import {
   remoteChangedSinceLastSync,
   CREDIT_PAYMENTS_LIMIT,
   uid
-} from "./state-model.js?v=1.1.133";
+} from "./state-model.js?v=1.1.134";
 import {
   clearStoredCloudSession,
   deleteCloudAccount,
@@ -110,8 +110,8 @@ import {
   signInToCloud,
   signOutFromCloud,
   signUpToCloud
-} from "./sync-client.js?v=1.1.133";
-import { createMetrics } from "./metrics.js?v=1.1.133";
+} from "./sync-client.js?v=1.1.134";
+import { createMetrics } from "./metrics.js?v=1.1.134";
 
 const STORAGE_KEY = "finanzas-conductuales:v1";
 const SUPPORT_EMAIL = "yefry.avila.zuluaga@gmail.com";
@@ -4045,9 +4045,10 @@ function renderBudgetJob(job) {
     ? `Apartado · ${formatMoney(fund.total)}${fund.usedBefore > 0 ? ` · ya usaste ${formatMoney(fund.usedBefore)} antes` : ""}`
     : `${capitalize(cadenceLabel(job.cadence))} · ${formatMoney(job.amount)}${fund.total > 0 ? ` + ${formatMoney(fund.total)} apartado` : ""}`;
   const ratio = budget ? (spent / budget) * 100 : 0;
-  const band = ratio > 90 ? "danger" : ratio > 65 ? "warning" : "good";
+  const complete = categoryComplete(spent, budget);
+  const band = complete ? "good" : ratio > 90 ? "danger" : ratio > 65 ? "warning" : "good";
   const remaining = Math.max(0, budget - spent);
-  const status = categoryStatusLabel(ratio);
+  const status = categoryStatusLabel(ratio, complete);
 
   return `
     <article class="plan-category-card ${band}" data-bar-key="${escapeAttr(job.id)}">
@@ -5884,7 +5885,15 @@ function renderDiagnosisFieldError(name) {
   return `<small class="field-error">${escapeHtml(diagnosisValidation.message)}</small>`;
 }
 
-function categoryStatusLabel(ratio) {
+// Spent exactly what was planned (the rent, a bill paid in full): done, not an alarm.
+function categoryComplete(spent, budget) {
+  return budget > 0 && Math.round(spent) === Math.round(budget);
+}
+
+function categoryStatusLabel(ratio, complete = false) {
+  if (complete) {
+    return "Completo";
+  }
   if (ratio <= 0) {
     return "Sin gastos todavía";
   }
@@ -5906,7 +5915,7 @@ function renderCategoryBars(plan, limit) {
                 <strong>${escapeHtml(category.name)}</strong>
                 <span class="category-numbers">${formatMoney(category.spent)} / ${formatMoney(category.budget)}</span>
               </div>
-              <div class="bar ${category.id === FREE_CATEGORY_ID ? "free" : category.band}" aria-label="${escapeAttr(category.name)}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(clamp(category.ratio, 0, 100))}" aria-valuetext="${Math.round(category.ratio)} por ciento usado">
+              <div class="bar ${category.id === FREE_CATEGORY_ID ? "free" : categoryComplete(category.spent, category.budget) ? "good" : category.band}" aria-label="${escapeAttr(category.name)}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(clamp(category.ratio, 0, 100))}" aria-valuetext="${Math.round(category.ratio)} por ciento usado">
                 <span style="width:${clamp(category.ratio, 0, 120)}%"></span>
               </div>
               <span class="category-status">${
@@ -5914,7 +5923,7 @@ function renderCategoryBars(plan, limit) {
                   ? category.ratio > 0
                     ? `Usaste el ${Math.round(clamp(category.ratio, 0, 999))}% de lo libre`
                     : "Sin gastos todavía"
-                  : `${categoryStatusLabel(category.ratio)}${category.ratio > 0 ? ` · ${Math.round(clamp(category.ratio, 0, 999))}%` : ""}`
+                  : `${categoryStatusLabel(category.ratio, categoryComplete(category.spent, category.budget))}${category.ratio > 0 ? ` · ${Math.round(clamp(category.ratio, 0, 999))}%` : ""}`
               }</span>
             </div>
           `

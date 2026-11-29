@@ -253,4 +253,9 @@ test("the weekly summary covers the last seven days: spent, the top category, in
     daysRecorded: 5
   });
   assert.equal(weeklySummary({ today: "2026-11-29" }).top, null);
+  // Monday shows the week that just ended (Monday to Sunday), the same one as Sunday's.
+  const monday = weeklySummary({ transactions: [{ date: "2026-11-30", amount: 7_000 }, { date: "2026-11-23", amount: 20_000 }], today: "2026-11-30" });
+  assert.equal(monday.start, "2026-11-23");
+  assert.equal(monday.end, "2026-11-29");
+  assert.equal(monday.spent, 20_000);
 });

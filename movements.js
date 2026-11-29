@@ -2,8 +2,8 @@
 // recorded expenses (transactions) and extra income (budgetExtras). Pure: everything
 // comes in as arguments, so these are unit-tested in tests/movements.test.mjs instead of
 // being searched for in app.js's source.
-import { FREE_CATEGORY_ID } from "./finance-core.js?v=1.1.133";
-import { cleanText, csvField, merchantKey } from "./state-model.js?v=1.1.133";
+import { FREE_CATEGORY_ID } from "./finance-core.js?v=1.1.134";
+import { cleanText, csvField, merchantKey } from "./state-model.js?v=1.1.134";
 
 export const SMALL_EXPENSE_THRESHOLD = 15000;
 
@@ -351,11 +351,14 @@ export function pendingMilestone(streak, celebrated = []) {
 }
 
 // "Tu semana": the last seven days up to today (Sunday's notification shows Monday to
-// Sunday). What went out and on what most, what came in, and on how many of the seven
+// Sunday). On Monday, which has barely started, it is the week that just ended, Monday to
+// Sunday, so opening it from Inicio that day shows the same week as Sunday's. What went out and on what most, what came in, and on how many of the seven
 // days something was recorded (the habit, as in activityStreak). No judgement in here: the
 // screen words it.
 export function weeklySummary({ transactions = [], extras = [], quietDays = [], today }) {
-  const window = { start: addDays(today, -6), end: addDays(today, 1) };
+  const monday = new Date(`${today}T12:00:00`).getDay() === 1;
+  const last = monday ? addDays(today, -1) : today;
+  const window = { start: addDays(last, -6), end: addDays(last, 1) };
   const spentItems = inWindow(transactions, window);
   const incomeItems = inWindow(extras, window);
   const byCategory = new Map();
@@ -371,7 +374,7 @@ export function weeklySummary({ transactions = [], extras = [], quietDays = [], 
   ]);
   return {
     start: window.start,
-    end: today,
+    end: last,
     spent: Math.round(spentItems.reduce((sum, item) => sum + Number(item.amount || 0), 0)),
     count: spentItems.length,
     income: Math.round(incomeItems.reduce((sum, item) => sum + Number(item.amount || 0), 0)),

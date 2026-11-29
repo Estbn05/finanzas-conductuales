@@ -653,3 +653,28 @@ test("with nothing recorded lately, Inicio shows no streak at all", async () => 
     ui.close();
   }
 });
+
+test("Inicio: a category spent exactly to its limit (the rent, paid) reads 'Completo', not 'Crítica'", async () => {
+  const ui = await bootApp({
+    savedState: returningUserState({
+      budgetJobs: [
+        { id: "arriendo", name: "Arriendo", amount: 500_000, cadence: "monthly" },
+        { id: "mercado", name: "Mercado", amount: 300_000, cadence: "monthly" }
+      ],
+      transactions: [
+        expense({ id: "r", merchant: "Arriendo", amount: 500_000, category: "arriendo", labeled: true, budgeted: true }),
+        expense({ id: "m", merchant: "Éxito", amount: 290_000, category: "mercado", labeled: true, budgeted: true })
+      ]
+    })
+  });
+  try {
+    await waitFor(ui, ".category-bars");
+    const row = (name) =>
+      [...ui.window.document.querySelectorAll(".category-row")].find((item) => item.querySelector("strong")?.textContent === name);
+    assert.equal(row("Arriendo").querySelector(".category-status").textContent.trim(), "Completo · 100%");
+    assert.ok(row("Arriendo").querySelector(".bar").classList.contains("good"), "a paid category is not painted as danger");
+    assert.equal(row("Mercado").querySelector(".category-status").textContent.trim(), "Crítica · 97%");
+  } finally {
+    ui.close();
+  }
+});
