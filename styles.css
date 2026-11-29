@@ -9614,3 +9614,40 @@ html[data-theme="light"] .skeleton {
 .habit-card.is-celebration > div {
   flex: 1 1 auto;
 }
+
+/* "Tu semana" (app.js renderWeeklySummarySheet). */
+.weekly-mascot {
+  position: static;
+  justify-self: center;
+  width: 104px;
+  height: 104px;
+}
+
+.weekly-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.weekly-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: baseline;
+}
+
+.weekly-list span {
+  color: var(--ds-muted);
+  font-size: 0.86rem;
+}
+
+.weekly-list strong {
+  text-align: right;
+}
+
+.weekly-actions {
+  display: grid;
+  gap: 8px;
+}

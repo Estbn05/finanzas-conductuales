@@ -1,4 +1,4 @@
-import { FREE_CATEGORY_ID, JOB_CADENCES } from "./finance-core.js?v=1.1.128";
+import { FREE_CATEGORY_ID, JOB_CADENCES } from "./finance-core.js?v=1.1.129";
 
 // Huella de la plantilla "estudiante" que versiones viejas metian en el plan de todo
 // usuario nuevo. Ya no se crea nunca: esto sobrevive SOLO como patron de deteccion
@@ -697,6 +697,7 @@ export function migrateState(savedState, today, defaultView) {
       tourDone: Boolean(savedState.settings?.tourDone),
       haptics: savedState.settings?.haptics !== false,
       mascot: savedState.settings?.mascot !== false,
+      weeklySummary: savedState.settings?.weeklySummary !== false,
       updated_at: savedState.settings?.updated_at || defaults.settings.updated_at
     },
     transactions: normalizeTransactions(savedState.transactions || defaults.transactions, today),

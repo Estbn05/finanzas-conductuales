@@ -474,17 +474,25 @@ test("Datos lists the Nu notifications the app could not read, and old ones are 
 
 // Daily reminder (plugin @capacitor/local-notifications, faked here).
 function fakeNotifications(window) {
-  const log = { scheduled: [], cancelled: [] };
+  const log = { scheduled: [], cancelled: [], listeners: {} };
   window.Capacitor = window.Capacitor || { Plugins: {} };
   window.Capacitor.Plugins.LocalNotifications = {
     checkPermissions: () => Promise.resolve({ display: "granted" }),
     requestPermissions: () => Promise.resolve({ display: "granted" }),
-    addListener: () => Promise.resolve({ remove() {} }),
+    addListener(event, callback) {
+      (log.listeners[event] ||= []).push(callback);
+      return Promise.resolve({ remove() {} });
+    },
     cancel({ notifications }) {
       log.cancelled.push(notifications.map((item) => item.id));
       return Promise.resolve();
     },
     schedule({ notifications }) {
+      // The weekly summary (id 7400) is planned on its own; the daily reminder batches stay apart.
+      if (notifications[0]?.id === 7400) {
+        (log.weekly ||= []).push(notifications);
+        return Promise.resolve({ notifications });
+      }
       log.scheduled.push(notifications);
       return Promise.resolve({ notifications });
     }
@@ -927,6 +935,41 @@ test("Cuadrar con tu banco offers the unrecorded Nu expense that explains a shor
     assert.match(ui.text(), /Tienda D1/i);
     await ui.click('.reconcile-missing [data-action="register-bank-suggestion"]');
     assert.equal(ui.$("#transaction-form").elements.namedItem("amount").value.replace(/\D/g, ""), "45000");
+  } finally {
+    ui.close();
+  }
+});
+
+
+// "Tu semana": planned for the coming Sunday at 7 p.m., and its notification opens the sheet.
+test("the weekly summary is planned for Sunday evening and its notification opens Tu semana", async () => {
+  let log;
+  const ui = await bootApp({
+    savedState: returningUserState({ transactions: [{ id: "a", date: todayKey(), amount: 12_000, merchant: "Tienda", category: "free" }] }),
+    beforeBoot: (window) => {
+      log = fakeNotifications(window);
+    }
+  });
+  try {
+    await waitFor(ui, '[data-action="open-expense"]');
+    for (let i = 0; i < 20 && !log.weekly; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    const [weekly] = log.weekly.at(-1);
+    const at = new Date(weekly.schedule.at);
+    assert.equal(at.getDay(), 0, "a Sunday");
+    assert.equal(at.getHours(), 19);
+    assert.equal(weekly.extra.route, "resumen-semana");
+    for (const callback of log.listeners.localNotificationActionPerformed || []) {
+      callback({ notification: { extra: { route: "resumen-semana" } } });
+    }
+    await settle(ui.window);
+    assert.ok(ui.$(".weekly-sheet"), "the notification opens Tu semana");
+    assert.match(ui.text(), /Tu semana/);
+    assert.match(ui.text(), /12.000 en 1 movimiento/);
+    assert.match(ui.text(), /1 de 7/);
+    await ui.click('[data-action="weekly-to-reconcile"]');
+    assert.ok(ui.$(".reconcile-view"), "Cuadrar mis cajitas goes to Cuadrar con tu banco");
   } finally {
     ui.close();
   }

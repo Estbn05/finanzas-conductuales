@@ -359,3 +359,9 @@ test("the mascot switch and the habit rewards survive a reload", async () => {
   assert.deepEqual(state.habits, { quietDays: ["2026-11-28"], celebrated: ["2026-11-20:7"], reconciledWeeks: ["2026-11-23"] });
   assert.equal(migrateState({}, "2026-11-29", "today").settings.mascot, true, "on by default");
 });
+
+test("the weekly summary switch survives a reload, on by default", async () => {
+  const { migrateState } = await import("../state-model.js");
+  assert.equal(migrateState({ settings: { weeklySummary: false } }, "2026-11-29", "today").settings.weeklySummary, false);
+  assert.equal(migrateState({}, "2026-11-29", "today").settings.weeklySummary, true);
+});

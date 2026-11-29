@@ -229,3 +229,28 @@ test("a milestone is celebrated once per streak, only the highest reached", asyn
   assert.equal(pendingMilestone({ days: 8, start: "2026-11-01" }, ["2026-11-01:7"]), null);
   assert.deepEqual(pendingMilestone({ days: 3, start: "2026-11-20" }, ["2026-11-01:7"]), { days: 3, key: "2026-11-20:3" }, "a new streak celebrates again");
 });
+
+test("the weekly summary covers the last seven days: spent, the top category, income and days recorded", async () => {
+  const { weeklySummary } = await import("../movements.js");
+  const summary = weeklySummary({
+    transactions: [
+      { date: "2026-11-23", amount: 20_000, category: "transporte" },
+      { date: "2026-11-25", amount: 15_000, category: "transporte" },
+      { date: "2026-11-29", amount: 30_000, category: "mercado" },
+      { date: "2026-11-22", amount: 99_000, category: "mercado" }
+    ],
+    extras: [{ date: "2026-11-27", amount: 50_000 }],
+    quietDays: ["2026-11-24", "2026-11-10"],
+    today: "2026-11-29"
+  });
+  assert.deepEqual(summary, {
+    start: "2026-11-23",
+    end: "2026-11-29",
+    spent: 65_000,
+    count: 3,
+    income: 50_000,
+    top: { category: "transporte", amount: 35_000 },
+    daysRecorded: 5
+  });
+  assert.equal(weeklySummary({ today: "2026-11-29" }).top, null);
+});

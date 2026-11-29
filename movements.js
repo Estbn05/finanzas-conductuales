@@ -2,8 +2,8 @@
 // recorded expenses (transactions) and extra income (budgetExtras). Pure: everything
 // comes in as arguments, so these are unit-tested in tests/movements.test.mjs instead of
 // being searched for in app.js's source.
-import { FREE_CATEGORY_ID } from "./finance-core.js?v=1.1.128";
-import { cleanText, csvField, merchantKey } from "./state-model.js?v=1.1.128";
+import { FREE_CATEGORY_ID } from "./finance-core.js?v=1.1.129";
+import { cleanText, csvField, merchantKey } from "./state-model.js?v=1.1.129";
 
 export const SMALL_EXPENSE_THRESHOLD = 15000;
 
@@ -348,4 +348,34 @@ export function pendingMilestone(streak, celebrated = []) {
   if (!reached) return null;
   const key = `${streak.start}:${reached}`;
   return celebrated.includes(key) ? null : { days: reached, key };
+}
+
+// "Tu semana": the last seven days up to today (Sunday's notification shows Monday to
+// Sunday). What went out and on what most, what came in, and on how many of the seven
+// days something was recorded (the habit, as in activityStreak). No judgement in here: the
+// screen words it.
+export function weeklySummary({ transactions = [], extras = [], quietDays = [], today }) {
+  const window = { start: addDays(today, -6), end: addDays(today, 1) };
+  const spentItems = inWindow(transactions, window);
+  const incomeItems = inWindow(extras, window);
+  const byCategory = new Map();
+  spentItems.forEach((item) => {
+    const category = item.category || "free";
+    byCategory.set(category, (byCategory.get(category) || 0) + Number(item.amount || 0));
+  });
+  const top = [...byCategory].sort((a, b) => b[1] - a[1])[0];
+  const days = new Set([
+    ...spentItems.map(dayOf),
+    ...incomeItems.map(dayOf),
+    ...quietDays.map((day) => String(day).slice(0, 10)).filter((day) => day >= window.start && day < window.end)
+  ]);
+  return {
+    start: window.start,
+    end: today,
+    spent: Math.round(spentItems.reduce((sum, item) => sum + Number(item.amount || 0), 0)),
+    count: spentItems.length,
+    income: Math.round(incomeItems.reduce((sum, item) => sum + Number(item.amount || 0), 0)),
+    top: top ? { category: top[0], amount: Math.round(top[1]) } : null,
+    daysRecorded: days.size
+  };
 }

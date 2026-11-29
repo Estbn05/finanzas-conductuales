@@ -21,13 +21,14 @@ import {
   resolvePeriodIncome,
   settlePeriodIncomeAtOnboarding,
   spendByCategory as getSpendByCategory
-} from "./finance-core.js?v=1.1.128";
+} from "./finance-core.js?v=1.1.129";
 import {
   SMALL_EXPENSE_THRESHOLD,
   activityStreak,
   addDays,
   pendingMilestone,
   weekdayOffset,
+  weeklySummary,
   categoryTrend,
   compareByRecent,
   dailyExpenseTotal,
@@ -38,12 +39,12 @@ import {
   periodMovements,
   smallExpenses,
   weekdayPattern
-} from "./movements.js?v=1.1.128";
-import { isStale, looksLikeEarlyPay, looksLikePay, readSuggestions, unreadableNotifications } from "./bank-notifications.js?v=1.1.128";
-import { categoryIntent, suggestCategory } from "./categorize.js?v=1.1.128";
-import { bankBoxKey, matchPockets, missingCandidates, readPocketsFromScreens, reconcileRows, reconcileStatus, reconcileSummary } from "./reconcile.js?v=1.1.128";
-import { periodExportMarkdown, periodReview } from "./period-review.js?v=1.1.128";
-import { duePlans, normalizeRepeat, plannedTotal, registerOccurrence, skipOccurrence, undoOccurrence } from "./planned.js?v=1.1.128";
+} from "./movements.js?v=1.1.129";
+import { isStale, looksLikeEarlyPay, looksLikePay, readSuggestions, unreadableNotifications } from "./bank-notifications.js?v=1.1.129";
+import { categoryIntent, suggestCategory } from "./categorize.js?v=1.1.129";
+import { bankBoxKey, matchPockets, missingCandidates, readPocketsFromScreens, reconcileRows, reconcileStatus, reconcileSummary } from "./reconcile.js?v=1.1.129";
+import { periodExportMarkdown, periodReview } from "./period-review.js?v=1.1.129";
+import { duePlans, normalizeRepeat, plannedTotal, registerOccurrence, skipOccurrence, undoOccurrence } from "./planned.js?v=1.1.129";
 import {
   DEFAULT_MERCHANT,
   DEFAULT_REMINDER_TIME,
@@ -92,7 +93,7 @@ import {
   remoteChangedSinceLastSync,
   CREDIT_PAYMENTS_LIMIT,
   uid
-} from "./state-model.js?v=1.1.128";
+} from "./state-model.js?v=1.1.129";
 import {
   clearStoredCloudSession,
   deleteCloudAccount,
@@ -109,8 +110,8 @@ import {
   signInToCloud,
   signOutFromCloud,
   signUpToCloud
-} from "./sync-client.js?v=1.1.128";
-import { createMetrics } from "./metrics.js?v=1.1.128";
+} from "./sync-client.js?v=1.1.129";
+import { createMetrics } from "./metrics.js?v=1.1.129";
 
 const STORAGE_KEY = "finanzas-conductuales:v1";
 const SUPPORT_EMAIL = "yefry.avila.zuluaga@gmail.com";
@@ -211,6 +212,9 @@ const DAILY_REMINDER_NOTIFICATION_ID = 7301;
 const TEST_REMINDER_NOTIFICATION_ID = 7302;
 // One id per upcoming day (see upcomingReminderDates); 7301 is the old repeating one.
 const DAILY_REMINDER_FIRST_ID = 7310;
+// "Tu semana": one notification each Sunday evening, opening the weekly summary sheet.
+const WEEKLY_SUMMARY_NOTIFICATION_ID = 7400;
+const WEEKLY_SUMMARY_ROUTE = "resumen-semana";
 const INCOME_TYPES = ["fixed", "variable"];
 const VOLATILITY_VALUES = ["low", "medium", "high"];
 
@@ -357,6 +361,7 @@ let cachedBudgetSummary = null;
 // scheduleDailyReminder on every change) only reschedules when something that matters
 // changed: on, time, day, permission, or whether an expense was recorded today.
 let nativeReminderPlan = "";
+let nativeWeeklyPlan = "";
 let expenseDraft = null;
 let diagnosisValidation = { field: "", message: "" };
 let cloudState = {
@@ -1598,6 +1603,13 @@ function renderThemeSwitcher() {
         <button class="theme-choice ${metrics.isOn() ? "" : "is-active"}" type="button" data-action="set-metrics" data-metrics-choice="off" aria-pressed="${!metrics.isOn()}">No</button>
       </div>
     </div>
+    <div class="theme-switcher" role="group" aria-label="Resumen de la semana los domingos">
+      <span>Resumen de la semana (domingos)</span>
+      <div class="theme-options">
+        <button class="theme-choice ${weeklySummaryOn() ? "is-active" : ""}" type="button" data-action="set-weekly-summary" data-weekly-choice="on" aria-pressed="${weeklySummaryOn()}">Sí</button>
+        <button class="theme-choice ${weeklySummaryOn() ? "" : "is-active"}" type="button" data-action="set-weekly-summary" data-weekly-choice="off" aria-pressed="${!weeklySummaryOn()}">No</button>
+      </div>
+    </div>
     <div class="theme-switcher" role="group" aria-label="Mostrar la ardilla">
       <span>Mostrar la ardilla</span>
       <div class="theme-options">
@@ -2489,6 +2501,7 @@ function renderToday(plan) {
   return `
     <section class="home-view" aria-label="Resumen del periodo">
       ${renderHabitCard()}
+      ${renderWeeklyEntry()}
       ${renderDuePlans()}
       ${renderBankSuggestions()}
       ${renderPeriodPredictionCard(homeSummary)}
@@ -3862,6 +3875,10 @@ function renderSetAsideSheet() {
 }
 
 function renderPlanSheet() {
+  if (planSheet === "weekly") {
+    return renderWeeklySummarySheet();
+  }
+
   if (planSheet === "feedback") {
     return renderFeedbackSheet();
   }
@@ -7222,6 +7239,22 @@ function handleAction(event) {
     "retry-cloud-sync": () => {
       pushCloudState();
     },
+    "open-weekly-summary": () => {
+      planSheet = "weekly";
+      trackEvent("weekly_summary_open", { source: "inicio" });
+    },
+    "weekly-to-reconcile": () => {
+      planSheet = "";
+      activateView("reconcile");
+    },
+    "set-weekly-summary": () => {
+      state.settings = {
+        ...(state.settings || {}),
+        weeklySummary: event.currentTarget.dataset.weeklyChoice === "on",
+        updated_at: new Date().toISOString()
+      };
+      scheduleWeeklySummary();
+    },
     "habit-celebrated": () => {
       const celebrated = state.habits?.celebrated || [];
       if (id && !celebrated.includes(id)) {
@@ -10053,6 +10086,7 @@ function calendarEstimateForDays(days) {
 
 function scheduleDailyReminder() {
   clearTimeout(dailyReminderTimer);
+  scheduleWeeklySummary();
   const reminder = normalizeDailyReminder(state.dailyReminder);
   if (nativeLocalNotifications()) {
     scheduleNativeDailyReminder(reminder);
@@ -10240,8 +10274,12 @@ function initializeNativeNotificationActions() {
     return;
   }
   try {
-    const listener = localNotifications.addListener("localNotificationActionPerformed", () => {
+    const listener = localNotifications.addListener("localNotificationActionPerformed", (event) => {
       window.focus?.();
+      if (event?.notification?.extra?.route === WEEKLY_SUMMARY_ROUTE) {
+        openWeeklySummary("notification");
+        return;
+      }
       window.location.hash = QUICK_EXPENSE_HASH;
     });
     if (listener?.catch) {
@@ -10338,6 +10376,134 @@ async function scheduleNativeDailyReminder(reminder = normalizeDailyReminder(sta
     nativeReminderPlan = "";
     return false;
   }
+}
+
+function weeklySummaryOn() {
+  return state.settings?.weeklySummary !== false;
+}
+
+// The next Sunday at 7 p.m. (today when it is Sunday before then).
+function nextWeeklySummaryDate(now = new Date()) {
+  const next = new Date(now);
+  next.setHours(19, 0, 0, 0);
+  next.setDate(next.getDate() + ((7 - next.getDay()) % 7));
+  if (next.getTime() <= now.getTime()) {
+    next.setDate(next.getDate() + 7);
+  }
+  return next;
+}
+
+// Not exact, like the daily reminder: a few minutes late is fine. Rescheduled whenever the
+// reminder is, so it always points to the coming Sunday.
+async function scheduleWeeklySummary() {
+  const localNotifications = nativeLocalNotifications();
+  if (!localNotifications) {
+    return;
+  }
+  const permission = notificationPermissionStatus();
+  const at = nextWeeklySummaryDate();
+  const plan = JSON.stringify([weeklySummaryOn(), permission, at.toISOString()]);
+  if (plan === nativeWeeklyPlan) {
+    return;
+  }
+  nativeWeeklyPlan = plan;
+  try {
+    await localNotifications.cancel({ notifications: [{ id: WEEKLY_SUMMARY_NOTIFICATION_ID }] });
+    if (!weeklySummaryOn() || permission !== "granted") {
+      return;
+    }
+    await localNotifications.schedule({
+      notifications: [
+        {
+          id: WEEKLY_SUMMARY_NOTIFICATION_ID,
+          title: "Tu semana 🐿️",
+          body: "Mira cómo te fue esta semana y cuadra tus cajitas.",
+          schedule: { at, allowWhileIdle: true },
+          isExactNotification: false,
+          extra: { route: WEEKLY_SUMMARY_ROUTE }
+        }
+      ]
+    });
+  } catch {
+    nativeWeeklyPlan = "";
+  }
+}
+
+function openWeeklySummary(source) {
+  planSheet = "weekly";
+  menuOpen = false;
+  if (state.activeView !== "today") {
+    activateView("today");
+  }
+  trackEvent("weekly_summary_open", { source });
+  render();
+}
+
+function currentWeeklySummary() {
+  return weeklySummary({
+    transactions: state.transactions,
+    extras: state.budgetExtras,
+    quietDays: state.habits?.quietDays || [],
+    today: todayKey()
+  });
+}
+
+function weeklyCategoryName(id) {
+  if (!id || id === FREE_CATEGORY_ID) return "Libre";
+  return state.budgetJobs.find((job) => job.id === id)?.name || "Otra categoría";
+}
+
+// The week in four lines, worded without judgement, with the squirrel's face of Inicio
+// and a way to go check the pockets.
+function renderWeeklySummarySheet() {
+  const week = currentWeeklySummary();
+  const free = budgetSummary().freeRemaining;
+  const range = `${formatShortDate(week.start)} - ${formatShortDate(week.end)}`;
+  return `
+    <div class="sheet-backdrop" role="presentation" data-action="close-plan-sheet">
+      <section class="bottom-sheet weekly-sheet" role="dialog" aria-modal="true" aria-labelledby="weekly-title">
+        <div class="sheet-handle"></div>
+        <div class="sheet-heading">
+          <div><p class="eyebrow">${escapeHtml(range)}</p><h2 id="weekly-title">Tu semana</h2></div>
+          <button class="icon-btn muted" type="button" data-action="close-plan-sheet" aria-label="Cerrar">${renderIcon("close")}</button>
+        </div>
+        ${renderMascot(mascotMood(periodPrediction().status), "weekly-mascot")}
+        <ul class="weekly-list">
+          <li><span>Gastaste</span><strong>${week.count ? `${formatMoney(week.spent)} en ${week.count} ${week.count === 1 ? "movimiento" : "movimientos"}` : "Nada registrado"}</strong></li>
+          ${week.top ? `<li><span>Lo que más se movió</span><strong>${escapeHtml(weeklyCategoryName(week.top.category))} · ${formatMoney(week.top.amount)}</strong></li>` : ""}
+          ${week.income > 0 ? `<li><span>Te entró</span><strong>${formatMoney(week.income)}</strong></li>` : ""}
+          <li><span>Días con registro</span><strong>${week.daysRecorded} de 7</strong></li>
+          <li><span>Libre para el resto del periodo</span><strong>${formatMoney(free)}</strong></li>
+        </ul>
+        <p class="setaside-note">${
+          week.daysRecorded >= 6
+            ? "Registraste casi todos los días: así tu dinero libre es real."
+            : week.daysRecorded >= 3
+              ? "Buena semana. Si algún gasto se te pasó, cuadrar tus cajitas te ayuda a encontrarlo."
+              : "Si algún gasto se te pasó, cuadrar tus cajitas te ayuda a encontrarlo."
+        }</p>
+        <div class="weekly-actions">
+          <button class="btn primary" type="button" data-action="weekly-to-reconcile">Cuadrar mis cajitas</button>
+          <button class="btn ghost" type="button" data-action="close-plan-sheet">Listo</button>
+        </div>
+      </section>
+    </div>
+  `;
+}
+
+// On Sunday and Monday Inicio offers the summary too, for whoever has the notification off.
+function renderWeeklyEntry() {
+  const day = new Date().getDay();
+  if (!weeklySummaryOn() || (day !== 0 && day !== 1)) {
+    return "";
+  }
+  return `
+    <button class="setaside-action weekly-entry" type="button" data-action="open-weekly-summary">
+      <span class="setaside-action-icon" aria-hidden="true">${renderIcon("calendar")}</span>
+      <span><strong>Tu semana</strong><small>Cuánto gastaste, en qué y cómo vas</small></span>
+      <b aria-hidden="true">&rsaquo;</b>
+    </button>
+  `;
 }
 
 function selfLocationOrigin() {
