@@ -2,8 +2,8 @@
 // recorded expenses (transactions) and extra income (budgetExtras). Pure: everything
 // comes in as arguments, so these are unit-tested in tests/movements.test.mjs instead of
 // being searched for in app.js's source.
-import { FREE_CATEGORY_ID } from "./finance-core.js?v=1.1.125";
-import { cleanText, csvField, merchantKey } from "./state-model.js?v=1.1.125";
+import { FREE_CATEGORY_ID } from "./finance-core.js?v=1.1.128";
+import { cleanText, csvField, merchantKey } from "./state-model.js?v=1.1.128";
 
 export const SMALL_EXPENSE_THRESHOLD = 15000;
 
@@ -319,4 +319,33 @@ export function smallExpenses(periodTransactions = [], totalSpent = 0, threshold
   const total = small.reduce((sum, transaction) => sum + Number(transaction.amount || 0), 0);
   const share = totalSpent > 0 ? (total / totalSpent) * 100 : 0;
   return share < 10 ? null : { count: small.length, total, share, threshold };
+}
+
+// Days in a row with something recorded (an expense, money in, or "hoy no gasté nada"):
+// the habit the app rewards, not how much was saved. Today still empty does not break it:
+// it counts up to yesterday until the day is over. { days, start, activeToday }.
+export const STREAK_MILESTONES = [3, 7, 14, 30, 60, 100];
+
+export function activityStreak({ transactions = [], extras = [], quietDays = [], today }) {
+  const active = new Set([...transactions.map(dayOf), ...extras.map(dayOf), ...quietDays.map((day) => String(day).slice(0, 10))]);
+  const activeToday = active.has(today);
+  let cursor = activeToday ? today : addDays(today, -1);
+  let days = 0;
+  let start = "";
+  while (active.has(cursor)) {
+    days += 1;
+    start = cursor;
+    cursor = addDays(cursor, -1);
+  }
+  return { days, start, activeToday };
+}
+
+// The milestone to celebrate now: the highest one this streak has reached, unless it was
+// already celebrated (keys "start:days"). Lower ones are skipped, so turning the feature
+// on with a long streak celebrates once, not five times.
+export function pendingMilestone(streak, celebrated = []) {
+  const reached = STREAK_MILESTONES.filter((milestone) => streak.days >= milestone).pop();
+  if (!reached) return null;
+  const key = `${streak.start}:${reached}`;
+  return celebrated.includes(key) ? null : { days: reached, key };
 }

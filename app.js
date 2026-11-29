@@ -21,9 +21,13 @@ import {
   resolvePeriodIncome,
   settlePeriodIncomeAtOnboarding,
   spendByCategory as getSpendByCategory
-} from "./finance-core.js?v=1.1.125";
+} from "./finance-core.js?v=1.1.128";
 import {
   SMALL_EXPENSE_THRESHOLD,
+  activityStreak,
+  addDays,
+  pendingMilestone,
+  weekdayOffset,
   categoryTrend,
   compareByRecent,
   dailyExpenseTotal,
@@ -34,12 +38,12 @@ import {
   periodMovements,
   smallExpenses,
   weekdayPattern
-} from "./movements.js?v=1.1.125";
-import { isStale, looksLikeEarlyPay, looksLikePay, readSuggestions, unreadableNotifications } from "./bank-notifications.js?v=1.1.125";
-import { categoryIntent, suggestCategory } from "./categorize.js?v=1.1.125";
-import { bankBoxKey, matchPockets, missingCandidates, readPocketsFromScreens, reconcileRows, reconcileStatus, reconcileSummary } from "./reconcile.js?v=1.1.125";
-import { periodExportMarkdown, periodReview } from "./period-review.js?v=1.1.125";
-import { duePlans, normalizeRepeat, plannedTotal, registerOccurrence, skipOccurrence, undoOccurrence } from "./planned.js?v=1.1.125";
+} from "./movements.js?v=1.1.128";
+import { isStale, looksLikeEarlyPay, looksLikePay, readSuggestions, unreadableNotifications } from "./bank-notifications.js?v=1.1.128";
+import { categoryIntent, suggestCategory } from "./categorize.js?v=1.1.128";
+import { bankBoxKey, matchPockets, missingCandidates, readPocketsFromScreens, reconcileRows, reconcileStatus, reconcileSummary } from "./reconcile.js?v=1.1.128";
+import { periodExportMarkdown, periodReview } from "./period-review.js?v=1.1.128";
+import { duePlans, normalizeRepeat, plannedTotal, registerOccurrence, skipOccurrence, undoOccurrence } from "./planned.js?v=1.1.128";
 import {
   DEFAULT_MERCHANT,
   DEFAULT_REMINDER_TIME,
@@ -88,7 +92,7 @@ import {
   remoteChangedSinceLastSync,
   CREDIT_PAYMENTS_LIMIT,
   uid
-} from "./state-model.js?v=1.1.125";
+} from "./state-model.js?v=1.1.128";
 import {
   clearStoredCloudSession,
   deleteCloudAccount,
@@ -105,8 +109,8 @@ import {
   signInToCloud,
   signOutFromCloud,
   signUpToCloud
-} from "./sync-client.js?v=1.1.125";
-import { createMetrics } from "./metrics.js?v=1.1.125";
+} from "./sync-client.js?v=1.1.128";
+import { createMetrics } from "./metrics.js?v=1.1.128";
 
 const STORAGE_KEY = "finanzas-conductuales:v1";
 const SUPPORT_EMAIL = "yefry.avila.zuluaga@gmail.com";
@@ -2416,11 +2420,75 @@ function renderView(plan) {
   return views[state.activeView](plan);
 }
 
+// The habit the app rewards: recording every day (movements.js activityStreak). A milestone
+// (3, 7, 14, 30… days) is celebrated once with the squirrel; otherwise a quiet line says
+// how long the streak is and, on a day with nothing yet, offers "Hoy no gasté" so a day
+// without spending keeps it. A broken streak is never mentioned: the line just goes away.
+function currentStreak() {
+  return activityStreak({
+    transactions: state.transactions,
+    extras: state.budgetExtras,
+    quietDays: state.habits?.quietDays || [],
+    today: todayKey()
+  });
+}
+
+function renderHabitCard() {
+  const streak = currentStreak();
+  const milestone = pendingMilestone(streak, state.habits?.celebrated || []);
+  if (milestone) {
+    return `
+      <article class="habit-card is-celebration" aria-label="Racha">
+        ${renderMascot("euforica", "habit-mascot")}
+        <div>
+          <p class="eyebrow">Racha</p>
+          <h2>¡${milestone.days} días seguidos registrando!</h2>
+          <p>Registrar seguido es lo que hace que tu dinero libre sea real. Sigue así.</p>
+          <button class="btn primary" type="button" data-action="habit-celebrated" data-id="${escapeAttr(milestone.key)}">¡Vamos!</button>
+        </div>
+      </article>
+    `;
+  }
+  const offerQuiet = streak.days >= 1 && !streak.activeToday;
+  if (streak.days < 2 && !offerQuiet) {
+    return "";
+  }
+  return `
+    <article class="habit-card" aria-label="Racha">
+      <div>
+        ${streak.days >= 2 ? `<strong>Llevas ${streak.days} días registrando</strong>` : ""}
+        ${offerQuiet ? `<span>¿Hoy no gastaste nada? Márcalo y tu racha sigue.</span>` : ""}
+      </div>
+      ${offerQuiet ? `<button class="btn ghost" type="button" data-action="quiet-day">Hoy no gasté</button>` : ""}
+    </article>
+  `;
+}
+
+// Every checked pocket adds up in Cuadrar con tu banco (at least two): this week's badge.
+function reconcileAllMatch(rows = currentReconcileRows()) {
+  const totals = reconcileSummary(rows);
+  return totals.checked >= 2 && totals.matching === totals.checked;
+}
+
+function recordReconcileBadge() {
+  if (!reconcileAllMatch()) {
+    return;
+  }
+  const today = todayKey();
+  const week = addDays(today, -weekdayOffset(today));
+  const weeks = state.habits?.reconciledWeeks || [];
+  if (!weeks.includes(week)) {
+    state.habits = { ...(state.habits || {}), reconciledWeeks: [...weeks, week] };
+    trackEvent("reconcile_badge");
+  }
+}
+
 function renderToday(plan) {
   const visibleCategoryCount = Math.max(1, Math.min(6, state.budgetJobs.length + 1));
   const homeSummary = budgetSummary();
   return `
     <section class="home-view" aria-label="Resumen del periodo">
+      ${renderHabitCard()}
       ${renderDuePlans()}
       ${renderBankSuggestions()}
       ${renderPeriodPredictionCard(homeSummary)}
@@ -2930,6 +2998,7 @@ async function readBankScreens() {
     delete reconcileDrafts[key];
   });
   state.bankChecks = checks;
+  recordReconcileBadge();
   saveState();
   const filled = Object.keys(fills).length;
   const left = unmatched.length
@@ -3098,7 +3167,11 @@ function renderReconcileScreen() {
           <h1>Cuadrar con tu banco</h1>
         </div>
       </div>
-      ${totals.checked >= 2 && totals.matching === totals.checked ? renderMascot("euforica", "reconcile-mascot") : ""}
+      ${
+        reconcileAllMatch(rows)
+          ? `<div class="reconcile-badge">${renderMascot("euforica", "reconcile-mascot")}<strong>¡Todo cuadra! Insignia de la semana ✓</strong></div>`
+          : ""
+      }
       <p class="reconcile-intro">Escribe lo que dice cada cajita o bolsillo de tu banco y la app te dice si coincide con lo que le queda a cada categoría.${
         totals.checked ? ` <strong>Cuadran ${totals.matching} de ${totals.checked}.</strong>` : ""
       }</p>
@@ -3216,6 +3289,7 @@ function bindReconcileInputs() {
         checks[key] = { amount: Math.max(0, Math.round(numberFrom(raw))), at: todayKey() };
       }
       state.bankChecks = checks;
+      recordReconcileBadge();
       saveState();
       render();
     });
@@ -7148,6 +7222,22 @@ function handleAction(event) {
     "retry-cloud-sync": () => {
       pushCloudState();
     },
+    "habit-celebrated": () => {
+      const celebrated = state.habits?.celebrated || [];
+      if (id && !celebrated.includes(id)) {
+        state.habits = { ...(state.habits || {}), celebrated: [...celebrated, id] };
+        trackEvent("streak_milestone", { days: Number(String(id).split(":")[1]) || 0 });
+      }
+    },
+    "quiet-day": () => {
+      const quietDays = state.habits?.quietDays || [];
+      const today = todayKey();
+      if (!quietDays.includes(today)) {
+        state.habits = { ...(state.habits || {}), quietDays: [...quietDays, today] };
+        trackEvent("quiet_day");
+      }
+      showNoticeSnackbar("Listo, tu racha sigue.", { renderNow: false });
+    },
     "set-mascot": () => {
       state.settings = {
         ...(state.settings || {}),
@@ -8610,7 +8700,10 @@ function syncHomeWidget() {
   // money without it — showing the exact amount on the home screen widget defeats that
   // even while the app itself is locked, since widgets render outside the lock screen.
   const freeMoney = lockConfig.enabled ? "Bloqueado" : formatMoney(summary.freeRemaining);
-  bridge.update({ freeMoney, periodLabel }).catch(() => {});
+  // The squirrel too, with the same face as Inicio; neutral while locked, since its face
+  // would tell how the period is going. "" hides it (Datos → "Mostrar la ardilla").
+  const mascot = !mascotOn() ? "" : lockConfig.enabled ? "tranquila" : mascotMood(periodPrediction().status);
+  bridge.update({ freeMoney, periodLabel, mascot }).catch(() => {});
 }
 
 function nativeBankNotifications() {

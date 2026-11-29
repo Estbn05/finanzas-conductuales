@@ -149,6 +149,7 @@ test("the home screen widget gets the same free money as Inicio, and hides it wh
     assert.ok(last, "saving updated the widget");
     assert.match(last.freeMoney.replace(/\s/g, ""), /\$1\.900\.000/);
     assert.ok(last.periodLabel);
+    assert.ok(["tranquila", "contenta", "pensativa"].includes(last.mascot), "the widget gets the squirrel's face");
   } finally {
     ui.close();
   }
@@ -173,6 +174,7 @@ test("the home screen widget gets the same free money as Inicio, and hides it wh
     assert.ok(lockedNative.calls.widget.length > 0);
     for (const payload of lockedNative.calls.widget) {
       assert.equal(payload.freeMoney, "Bloqueado");
+      assert.equal(payload.mascot, "tranquila", "a locked phone's widget does not tell how the period goes");
     }
   } finally {
     locked.close();

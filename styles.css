@@ -9537,3 +9537,80 @@ html[data-theme="light"] .skeleton {
     height: 76px;
   }
 }
+
+/* Racha (app.js renderHabitCard). */
+.habit-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--ds-radius-lg);
+  background: var(--ds-surface);
+  border: 1px solid var(--ds-line);
+}
+
+.habit-card > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.habit-card strong {
+  color: var(--ds-ink);
+}
+
+.habit-card span,
+.habit-card p {
+  margin: 0;
+  color: var(--ds-muted);
+  font-size: 0.84rem;
+  line-height: 1.4;
+}
+
+.habit-card h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.habit-card.is-celebration {
+  justify-content: flex-start;
+  border-left: 4px solid var(--ds-amber);
+}
+
+.habit-card .btn {
+  flex-shrink: 0;
+}
+
+.habit-card.is-celebration .btn {
+  justify-self: start;
+  margin-top: 6px;
+}
+
+.habit-mascot {
+  position: static;
+  flex-shrink: 0;
+  width: 88px;
+  height: 88px;
+}
+
+.reconcile-badge {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  text-align: center;
+}
+
+.habit-card:not(.is-celebration) {
+  display: grid;
+  justify-content: stretch;
+}
+
+.habit-card .btn {
+  width: auto;
+  justify-self: start;
+}
+
+.habit-card.is-celebration > div {
+  flex: 1 1 auto;
+}

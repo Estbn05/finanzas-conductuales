@@ -345,3 +345,17 @@ test("repeating planned expenses keep their repeat, day and history through a re
   assert.equal(gift.repeat, "", "an unknown repeat is treated as once");
   assert.equal(gift.anchorDay, 5);
 });
+
+// Turned off in Datos, the squirrel stays off after the app is reopened (the saved state
+// goes through migrateState, which only keeps the settings it knows).
+test("the mascot switch and the habit rewards survive a reload", async () => {
+  const { migrateState } = await import("../state-model.js");
+  const saved = {
+    settings: { mascot: false },
+    habits: { quietDays: ["2026-11-28", "2026-11-28", "nope"], celebrated: ["2026-11-20:7"], reconciledWeeks: ["2026-11-23"] }
+  };
+  const state = migrateState(saved, "2026-11-29", "today");
+  assert.equal(state.settings.mascot, false);
+  assert.deepEqual(state.habits, { quietDays: ["2026-11-28"], celebrated: ["2026-11-20:7"], reconciledWeeks: ["2026-11-23"] });
+  assert.equal(migrateState({}, "2026-11-29", "today").settings.mascot, true, "on by default");
+});

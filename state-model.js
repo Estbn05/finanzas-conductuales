@@ -1,4 +1,4 @@
-import { FREE_CATEGORY_ID, JOB_CADENCES } from "./finance-core.js?v=1.1.125";
+import { FREE_CATEGORY_ID, JOB_CADENCES } from "./finance-core.js?v=1.1.128";
 
 // Huella de la plantilla "estudiante" que versiones viejas metian en el plan de todo
 // usuario nuevo. Ya no se crea nunca: esto sobrevive SOLO como patron de deteccion
@@ -457,6 +457,18 @@ export function normalizeBankChecks(checks) {
   return result;
 }
 
+// Lists of date keys (or "date:days" keys), unique, newest kept, so they never grow
+// without limit.
+export function normalizeHabits(habits) {
+  const list = (value, pattern, limit) =>
+    [...new Set((Array.isArray(value) ? value : []).map((item) => String(item)).filter((item) => pattern.test(item)))].sort().slice(-limit);
+  return {
+    quietDays: list(habits?.quietDays, /^\d{4}-\d{2}-\d{2}$/, 120),
+    celebrated: list(habits?.celebrated, /^\d{4}-\d{2}-\d{2}:\d+$/, 60),
+    reconciledWeeks: list(habits?.reconciledWeeks, /^\d{4}-\d{2}-\d{2}$/, 60)
+  };
+}
+
 export const CREDIT_PAYMENTS_LIMIT = 60;
 
 export function normalizeCreditPayments(payments, today) {
@@ -649,6 +661,10 @@ export function createDefaultState(today, defaultView) {
     // "Cuadrar con tu banco": the last balance typed for each pocket, by row key
     // (reconcile.js), with the day it was checked.
     bankChecks: {},
+    // Rewards for the habit (app.js renderHabitCard): days marked "hoy no gasté nada",
+    // streak milestones already celebrated ("start:days"), and weeks whose pockets all
+    // added up in Cuadrar con tu banco (each week's Monday).
+    habits: { quietDays: [], celebrated: [], reconciledWeeks: [] },
     cooldowns: [],
     periodClosures: [],
     merchantRules: [],
@@ -680,12 +696,14 @@ export function migrateState(savedState, today, defaultView) {
           : defaults.settings.theme,
       tourDone: Boolean(savedState.settings?.tourDone),
       haptics: savedState.settings?.haptics !== false,
+      mascot: savedState.settings?.mascot !== false,
       updated_at: savedState.settings?.updated_at || defaults.settings.updated_at
     },
     transactions: normalizeTransactions(savedState.transactions || defaults.transactions, today),
     budgetExtras: normalizeBudgetExtras(savedState.budgetExtras || defaults.budgetExtras, today),
     creditPayments: normalizeCreditPayments(savedState.creditPayments, today),
     bankChecks: normalizeBankChecks(savedState.bankChecks),
+    habits: normalizeHabits(savedState.habits),
     calendarEvents: normalizeCalendarEvents(savedState.calendarEvents || defaults.calendarEvents, today),
     dailyReminder: normalizeDailyReminder(savedState.dailyReminder || defaults.dailyReminder),
     liquidity: normalizeLiquidity(savedState.liquidity || defaults.liquidity),
@@ -738,7 +756,7 @@ const MERGE_COLLECTIONS = {
   periodIncomeApplied: "windowStart"
 };
 // Merged field by field.
-const MERGE_FIELDS = ["profile", "settings", "dailyReminder", "retiredCategoryNames", "bankChecks"];
+const MERGE_FIELDS = ["profile", "settings", "dailyReminder", "retiredCategoryNames", "bankChecks", "habits"];
 // Balances: each side's change since the base is added, so two expenses on two phones
 // both come out of the account.
 const MERGE_BALANCES = ["account", "cash", "credit"];

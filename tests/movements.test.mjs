@@ -207,3 +207,25 @@ test("small expenses: five or more under the threshold that add up to a tenth of
   assert.equal(smallExpenses(small.slice(0, 4), 200_000), null);
   assert.equal(smallExpenses(small, 1_000_000), null, "4% of the period is not worth pointing out");
 });
+
+test("a streak counts days in a row with something recorded, today empty not breaking it", async () => {
+  const { activityStreak } = await import("../movements.js");
+  const tx = (date) => ({ date, amount: 1000 });
+  const streak = activityStreak({
+    transactions: [tx("2026-11-26"), tx("2026-11-27"), tx("2026-11-27")],
+    extras: [{ date: "2026-11-25", amount: 5000 }],
+    quietDays: ["2026-11-28"],
+    today: "2026-11-29"
+  });
+  assert.deepEqual(streak, { days: 4, start: "2026-11-25", activeToday: false });
+  assert.equal(activityStreak({ transactions: [tx("2026-11-29")], today: "2026-11-29" }).activeToday, true);
+  assert.equal(activityStreak({ transactions: [tx("2026-11-26")], today: "2026-11-29" }).days, 0, "a gap of two days ends it");
+});
+
+test("a milestone is celebrated once per streak, only the highest reached", async () => {
+  const { pendingMilestone } = await import("../movements.js");
+  assert.equal(pendingMilestone({ days: 2, start: "2026-11-01" }), null);
+  assert.deepEqual(pendingMilestone({ days: 8, start: "2026-11-01" }), { days: 7, key: "2026-11-01:7" });
+  assert.equal(pendingMilestone({ days: 8, start: "2026-11-01" }, ["2026-11-01:7"]), null);
+  assert.deepEqual(pendingMilestone({ days: 3, start: "2026-11-20" }, ["2026-11-01:7"]), { days: 3, key: "2026-11-20:3" }, "a new streak celebrates again");
+});

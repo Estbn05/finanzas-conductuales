@@ -597,3 +597,59 @@ test("the squirrel sits next to libre and Datos hides it", async () => {
     ui.close();
   }
 });
+
+function keyDaysAgo(days) {
+  const date = new Date(Date.now() - days * 86_400_000);
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+}
+
+async function waitForSelector(ui, selector) {
+  for (let i = 0; i < 40 && !ui.$(selector); i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await settle(ui.window);
+  }
+}
+
+// Racha: three days in a row with something recorded are celebrated once, with the
+// squirrel; afterwards a quiet line keeps the count.
+test("three days recording in a row are celebrated once, then counted", async () => {
+  const tx = (days, id) => ({ id, date: keyDaysAgo(days), amount: 10_000, merchant: "Tienda", category: "free" });
+  const ui = await bootApp({ savedState: returningUserState({ transactions: [tx(2, "a"), tx(1, "b"), tx(0, "c")] }) });
+  try {
+    await waitForSelector(ui, ".habit-card");
+    assert.match(ui.text(), /¡3 días seguidos registrando!/);
+    assert.ok(ui.$('.habit-card [data-mascot="euforica"]'), "the squirrel celebrates");
+    await ui.click('[data-action="habit-celebrated"]');
+    assert.equal(ui.saved().habits.celebrated.length, 1);
+    assert.doesNotMatch(ui.text(), /seguidos registrando!/);
+    assert.match(ui.text(), /Llevas 3 días registrando/);
+  } finally {
+    ui.close();
+  }
+});
+
+// A day without spending keeps the streak when marked; nothing scolds a broken one.
+test("'Hoy no gasté' keeps the streak going on a day with nothing to record", async () => {
+  const tx = (days, id) => ({ id, date: keyDaysAgo(days), amount: 10_000, merchant: "Tienda", category: "free" });
+  const ui = await bootApp({ savedState: returningUserState({ transactions: [tx(1, "a")] }) });
+  try {
+    await waitForSelector(ui, '[data-action="quiet-day"]');
+    assert.match(ui.text(), /¿Hoy no gastaste nada\?/);
+    await ui.click('[data-action="quiet-day"]');
+    assert.deepEqual(ui.saved().habits.quietDays, [keyDaysAgo(0)]);
+    assert.equal(ui.$('[data-action="quiet-day"]'), null);
+    assert.match(ui.text(), /Llevas 2 días registrando/);
+  } finally {
+    ui.close();
+  }
+});
+
+test("with nothing recorded lately, Inicio shows no streak at all", async () => {
+  const ui = await bootApp({ savedState: returningUserState({ transactions: [{ id: "a", date: keyDaysAgo(5), amount: 1, merchant: "x", category: "free" }] }) });
+  try {
+    await waitForSelector(ui, ".money-bar");
+    assert.equal(ui.$(".habit-card"), null);
+  } finally {
+    ui.close();
+  }
+});
