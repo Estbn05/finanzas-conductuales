@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { bankBoxKey, matchPockets, readPocketsFromScreens, reconcileRows, reconcileStatus, reconcileSummary } from "../reconcile.js";
+import { bankBoxKey, matchPockets, missingCandidates, readPocketsFromScreens, reconcileRows, reconcileStatus, reconcileSummary } from "../reconcile.js";
 
 test("the bank's figure against the app's: matching, interest in the bank's favor, or a real difference", () => {
   assert.deepEqual(reconcileStatus(350_000, undefined), { kind: "unchecked", difference: 0 });
@@ -350,4 +350,26 @@ test("with the user's own categories, all ten cajitas from the phone's reading f
   assert.equal(fills.free, 135_706);
   assert.equal(fills["box:imprevistos"], 0);
   assert.equal(fills["box:ahorro"], 1_323_651);
+});
+
+test("when the bank has less, the Nu expenses not recorded are offered, the one that matches first", () => {
+  const rows = reconcileRows({
+    categories: [{ id: "fam", name: "Familia", remaining: 100_000 }],
+    freeInAccount: 200_000,
+    checks: { free: { amount: 155_000 }, "box:familia": { amount: 70_000 } }
+  });
+  const suggestions = [
+    { id: "a", kind: "expense", amount: 12_000, date: "2026-11-27", source: "account" },
+    { id: "b", kind: "expense", amount: 45_000, date: "2026-11-20", source: "account" },
+    { id: "c", kind: "expense", amount: 30_000, date: "2026-11-25", source: "credit" },
+    { id: "d", kind: "income", amount: 45_000, date: "2026-11-26", source: "account" },
+    { id: "e", kind: "expense", amount: 500_000, date: "2026-11-26", source: "account" }
+  ];
+  const found = missingCandidates(rows, suggestions);
+  assert.deepEqual(found.map((item) => [item.suggestion.id, item.matches]), [["b", "Libre"], ["a", ""]]);
+});
+
+test("nothing is offered when every pocket matches or has more", () => {
+  const rows = reconcileRows({ freeInAccount: 100_000, checks: { free: { amount: 101_000 } } });
+  assert.deepEqual(missingCandidates(rows, [{ id: "a", kind: "expense", amount: 1_000, date: "2026-11-27" }]), []);
 });

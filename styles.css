@@ -8717,6 +8717,59 @@ html[data-theme="dark"] .money-math > * + * {
   line-height: 1.5;
 }
 
+.reconcile-missing {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border-radius: var(--ds-radius-lg);
+  background: var(--ds-surface);
+  border: 1px solid var(--ds-line);
+  border-left: 4px solid var(--ds-amber);
+}
+
+.reconcile-missing h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.reconcile-missing p {
+  margin: 0;
+  color: var(--ds-muted);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.reconcile-missing ul {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reconcile-missing li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.reconcile-missing li div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.reconcile-missing li span,
+.reconcile-missing li small {
+  color: var(--ds-muted);
+  font-size: 0.8rem;
+}
+
+.reconcile-missing li small {
+  color: var(--ds-amber);
+}
+
 .reconcile-screens {
   display: grid;
   gap: 6px;

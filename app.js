@@ -21,7 +21,7 @@ import {
   resolvePeriodIncome,
   settlePeriodIncomeAtOnboarding,
   spendByCategory as getSpendByCategory
-} from "./finance-core.js?v=1.1.120";
+} from "./finance-core.js?v=1.1.121";
 import {
   SMALL_EXPENSE_THRESHOLD,
   categoryTrend,
@@ -34,12 +34,12 @@ import {
   periodMovements,
   smallExpenses,
   weekdayPattern
-} from "./movements.js?v=1.1.120";
-import { isStale, looksLikeEarlyPay, looksLikePay, readSuggestions, unreadableNotifications } from "./bank-notifications.js?v=1.1.120";
-import { categoryIntent, suggestCategory } from "./categorize.js?v=1.1.120";
-import { bankBoxKey, matchPockets, readPocketsFromScreens, reconcileRows, reconcileStatus, reconcileSummary } from "./reconcile.js?v=1.1.120";
-import { periodExportMarkdown, periodReview } from "./period-review.js?v=1.1.120";
-import { duePlans, normalizeRepeat, plannedTotal, registerOccurrence, skipOccurrence, undoOccurrence } from "./planned.js?v=1.1.120";
+} from "./movements.js?v=1.1.121";
+import { isStale, looksLikeEarlyPay, looksLikePay, readSuggestions, unreadableNotifications } from "./bank-notifications.js?v=1.1.121";
+import { categoryIntent, suggestCategory } from "./categorize.js?v=1.1.121";
+import { bankBoxKey, matchPockets, missingCandidates, readPocketsFromScreens, reconcileRows, reconcileStatus, reconcileSummary } from "./reconcile.js?v=1.1.121";
+import { periodExportMarkdown, periodReview } from "./period-review.js?v=1.1.121";
+import { duePlans, normalizeRepeat, plannedTotal, registerOccurrence, skipOccurrence, undoOccurrence } from "./planned.js?v=1.1.121";
 import {
   DEFAULT_MERCHANT,
   DEFAULT_REMINDER_TIME,
@@ -88,7 +88,7 @@ import {
   remoteChangedSinceLastSync,
   CREDIT_PAYMENTS_LIMIT,
   uid
-} from "./state-model.js?v=1.1.120";
+} from "./state-model.js?v=1.1.121";
 import {
   clearStoredCloudSession,
   deleteCloudAccount,
@@ -105,8 +105,8 @@ import {
   signInToCloud,
   signOutFromCloud,
   signUpToCloud
-} from "./sync-client.js?v=1.1.120";
-import { createMetrics } from "./metrics.js?v=1.1.120";
+} from "./sync-client.js?v=1.1.121";
+import { createMetrics } from "./metrics.js?v=1.1.121";
 
 const STORAGE_KEY = "finanzas-conductuales:v1";
 const SUPPORT_EMAIL = "yefry.avila.zuluaga@gmail.com";
@@ -3078,6 +3078,7 @@ function renderReconcileScreen() {
       </div>`
           : ""
       }
+      ${renderReconcileMissing(rows)}
       <div class="reconcile-list">
         ${rows.map((row) => renderReconcileRow(row)).join("")}
       </div>
@@ -3085,6 +3086,36 @@ function renderReconcileScreen() {
       <p class="reconcile-note">Si pagas algo de una categoría con efectivo o con la tarjeta, en la app baja lo que le queda pero la cajita no se mueve hasta que pasas esa plata.</p>
       <button class="btn ghost" type="button" data-view="budget">Volver al plan</button>
     </section>
+  `;
+}
+
+// "Probablemente te falta esto" (reconcile.js missingCandidates): Nu's notices of money that
+// went out and was never recorded, when the bank holds less than the app expects.
+function renderReconcileMissing(rows) {
+  const candidates = missingCandidates(rows, bankSuggestions);
+  if (!candidates.length) {
+    return "";
+  }
+  return `
+    <article class="reconcile-missing" aria-label="Probablemente te falta esto">
+      <h2>Probablemente te falta esto</h2>
+      <p>Tu banco tiene menos de lo que la app espera, y Nu te avisó de estos gastos que no has registrado.</p>
+      <ul>
+        ${candidates
+          .map(
+            ({ suggestion, matches }) => `
+          <li>
+            <div>
+              <strong>${escapeHtml(suggestion.merchant || `Compra con ${suggestion.bank}`)}</strong>
+              <span>${formatMoney(suggestion.amount)} · ${escapeHtml(bankDateLabel(suggestion.date))}</span>
+              ${matches ? `<small>Es justo lo que falta en ${escapeHtml(matches)}</small>` : ""}
+            </div>
+            <button class="btn secondary" type="button" data-action="register-bank-suggestion" data-id="${escapeAttr(suggestion.id)}">Registrar</button>
+          </li>`
+          )
+          .join("")}
+      </ul>
+    </article>
   `;
 }
 

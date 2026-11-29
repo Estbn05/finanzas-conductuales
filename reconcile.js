@@ -221,3 +221,24 @@ export function matchPockets(pockets = [], rows = []) {
   });
   return { fills, unmatched };
 }
+
+// "Probablemente te falta esto": when the bank holds less than the app expects (libre or a
+// pocket), the usual reason is money that went out and was never recorded, and the bank's
+// own notices of it are still waiting in the app (bank-notifications.js suggestions).
+// Candidates: expenses not paid by card (a card purchase takes nothing out of the
+// account) no bigger than what is missing in total; one that matches a row's shortfall
+// (within $100) comes first, labelled with that row. At most five.
+export function missingCandidates(rows = [], suggestions = []) {
+  const short = rows
+    .filter((row) => row.status?.kind === "less")
+    .map((row) => ({ label: row.label, amount: -row.status.difference }));
+  const total = short.reduce((sum, row) => sum + row.amount, 0);
+  if (total <= 0) {
+    return [];
+  }
+  return suggestions
+    .filter((suggestion) => suggestion.kind === "expense" && suggestion.source !== "credit" && suggestion.amount > 0 && suggestion.amount <= total + 100)
+    .map((suggestion) => ({ suggestion, matches: short.find((row) => Math.abs(row.amount - suggestion.amount) < 100)?.label || "" }))
+    .sort((a, b) => Number(Boolean(b.matches)) - Number(Boolean(a.matches)) || String(b.suggestion.date).localeCompare(String(a.suggestion.date)))
+    .slice(0, 5);
+}

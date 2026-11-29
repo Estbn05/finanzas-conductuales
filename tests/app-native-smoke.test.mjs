@@ -907,3 +907,25 @@ test("without the native reader (web), Cuadrar con tu banco has no screenshot bu
     ui.close();
   }
 });
+
+// "Probablemente te falta esto": in Cuadrar con tu banco, a Nu expense never recorded is
+// offered when the bank holds less than the app expects, and one tap opens its form.
+test("Cuadrar con tu banco offers the unrecorded Nu expense that explains a shortfall", async () => {
+  const purchase = nuNotification("Compraste $45.000 con tu tarjeta débito en TIENDA D1.", 1);
+  const native = fakeCapacitor({ bank: { enabled: true, permission: true, pending: [purchase] } });
+  const savedState = returningUserState({ bankChecks: { free: { amount: 1_455_000, at: dateDaysAgo(0) } } });
+  const ui = await bootApp({ savedState, beforeBoot: native.install });
+  try {
+    await waitFor(ui, '[data-view="budget"]');
+    await ui.click('[data-view="budget"]');
+    await waitFor(ui, '[data-view="reconcile"]');
+    await ui.click('[data-view="reconcile"]');
+    await waitFor(ui, ".reconcile-missing");
+    assert.match(ui.text(), /Probablemente te falta esto/);
+    assert.match(ui.text(), /Tienda D1/i);
+    await ui.click('.reconcile-missing [data-action="register-bank-suggestion"]');
+    assert.equal(ui.$("#transaction-form").elements.namedItem("amount").value.replace(/\D/g, ""), "45000");
+  } finally {
+    ui.close();
+  }
+});
