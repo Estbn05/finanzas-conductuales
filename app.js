@@ -21,7 +21,7 @@ import {
   resolvePeriodIncome,
   settlePeriodIncomeAtOnboarding,
   spendByCategory as getSpendByCategory
-} from "./finance-core.js?v=1.1.132";
+} from "./finance-core.js?v=1.1.133";
 import {
   SMALL_EXPENSE_THRESHOLD,
   activityStreak,
@@ -39,12 +39,12 @@ import {
   periodMovements,
   smallExpenses,
   weekdayPattern
-} from "./movements.js?v=1.1.132";
-import { isStale, looksLikeEarlyPay, looksLikePay, readSuggestions, unreadableNotifications } from "./bank-notifications.js?v=1.1.132";
-import { categoryIntent, suggestCategory } from "./categorize.js?v=1.1.132";
-import { bankBoxKey, matchPockets, missingCandidates, readPocketsFromScreens, reconcileRows, reconcileStatus, reconcileSummary } from "./reconcile.js?v=1.1.132";
-import { periodExportMarkdown, periodReview } from "./period-review.js?v=1.1.132";
-import { duePlans, normalizeRepeat, plannedTotal, registerOccurrence, skipOccurrence, undoOccurrence } from "./planned.js?v=1.1.132";
+} from "./movements.js?v=1.1.133";
+import { isStale, looksLikeEarlyPay, looksLikePay, readSuggestions, unreadableNotifications } from "./bank-notifications.js?v=1.1.133";
+import { categoryIntent, suggestCategory } from "./categorize.js?v=1.1.133";
+import { bankBoxKey, matchPockets, missingCandidates, readPocketsFromScreens, reconcileRows, reconcileStatus, reconcileSummary } from "./reconcile.js?v=1.1.133";
+import { periodExportMarkdown, periodReview } from "./period-review.js?v=1.1.133";
+import { duePlans, normalizeRepeat, plannedTotal, registerOccurrence, skipOccurrence, undoOccurrence } from "./planned.js?v=1.1.133";
 import {
   DEFAULT_MERCHANT,
   DEFAULT_REMINDER_TIME,
@@ -93,7 +93,7 @@ import {
   remoteChangedSinceLastSync,
   CREDIT_PAYMENTS_LIMIT,
   uid
-} from "./state-model.js?v=1.1.132";
+} from "./state-model.js?v=1.1.133";
 import {
   clearStoredCloudSession,
   deleteCloudAccount,
@@ -110,8 +110,8 @@ import {
   signInToCloud,
   signOutFromCloud,
   signUpToCloud
-} from "./sync-client.js?v=1.1.132";
-import { createMetrics } from "./metrics.js?v=1.1.132";
+} from "./sync-client.js?v=1.1.133";
+import { createMetrics } from "./metrics.js?v=1.1.133";
 
 const STORAGE_KEY = "finanzas-conductuales:v1";
 const SUPPORT_EMAIL = "yefry.avila.zuluaga@gmail.com";
@@ -2975,7 +2975,7 @@ function renderPeriodCloseCard(summary = budgetSummary(), plan = calculatePlan()
       <div class="period-close-heading">
         <div>
           <p class="eyebrow">${report.isFinal ? "Fin del periodo" : "Pre-cierre"}</p>
-          <h2>${report.isFinal ? "Así cerró tu periodo" : `Faltan ${formatDays(report.remainingDays)}`}</h2>
+          <h2>${report.isFinal ? "Así cerró tu periodo" : `${Math.round(report.remainingDays) === 1 ? "Falta" : "Faltan"} ${formatDays(report.remainingDays)}`}</h2>
         </div>
       </div>
       <div class="period-close-metrics">
