@@ -55,9 +55,11 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation "androidx.biometric:biometric:1.1.0"
-    // Reads screenshots of the bank's pockets on the phone (ScreenTextPlugin). The bundled
-    // model works offline and needs no Google Play download on first use.
-    implementation "com.google.mlkit:text-recognition:16.0.1"
+    // Reads screenshots of the bank's pockets on the phone (ScreenTextPlugin). The model
+    // comes from Google Play services (downloaded at install, see the manifest's
+    // com.google.mlkit.vision.DEPENDENCIES), then works offline. The bundled one added
+    // ~19 MB to the app.
+    implementation "com.google.android.gms:play-services-mlkit-text-recognition:19.0.1"
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
