@@ -21,7 +21,7 @@ import {
   resolvePeriodIncome,
   settlePeriodIncomeAtOnboarding,
   spendByCategory as getSpendByCategory
-} from "./finance-core.js?v=1.1.129";
+} from "./finance-core.js?v=1.1.130";
 import {
   SMALL_EXPENSE_THRESHOLD,
   activityStreak,
@@ -39,12 +39,12 @@ import {
   periodMovements,
   smallExpenses,
   weekdayPattern
-} from "./movements.js?v=1.1.129";
-import { isStale, looksLikeEarlyPay, looksLikePay, readSuggestions, unreadableNotifications } from "./bank-notifications.js?v=1.1.129";
-import { categoryIntent, suggestCategory } from "./categorize.js?v=1.1.129";
-import { bankBoxKey, matchPockets, missingCandidates, readPocketsFromScreens, reconcileRows, reconcileStatus, reconcileSummary } from "./reconcile.js?v=1.1.129";
-import { periodExportMarkdown, periodReview } from "./period-review.js?v=1.1.129";
-import { duePlans, normalizeRepeat, plannedTotal, registerOccurrence, skipOccurrence, undoOccurrence } from "./planned.js?v=1.1.129";
+} from "./movements.js?v=1.1.130";
+import { isStale, looksLikeEarlyPay, looksLikePay, readSuggestions, unreadableNotifications } from "./bank-notifications.js?v=1.1.130";
+import { categoryIntent, suggestCategory } from "./categorize.js?v=1.1.130";
+import { bankBoxKey, matchPockets, missingCandidates, readPocketsFromScreens, reconcileRows, reconcileStatus, reconcileSummary } from "./reconcile.js?v=1.1.130";
+import { periodExportMarkdown, periodReview } from "./period-review.js?v=1.1.130";
+import { duePlans, normalizeRepeat, plannedTotal, registerOccurrence, skipOccurrence, undoOccurrence } from "./planned.js?v=1.1.130";
 import {
   DEFAULT_MERCHANT,
   DEFAULT_REMINDER_TIME,
@@ -93,7 +93,7 @@ import {
   remoteChangedSinceLastSync,
   CREDIT_PAYMENTS_LIMIT,
   uid
-} from "./state-model.js?v=1.1.129";
+} from "./state-model.js?v=1.1.130";
 import {
   clearStoredCloudSession,
   deleteCloudAccount,
@@ -110,8 +110,8 @@ import {
   signInToCloud,
   signOutFromCloud,
   signUpToCloud
-} from "./sync-client.js?v=1.1.129";
-import { createMetrics } from "./metrics.js?v=1.1.129";
+} from "./sync-client.js?v=1.1.130";
+import { createMetrics } from "./metrics.js?v=1.1.130";
 
 const STORAGE_KEY = "finanzas-conductuales:v1";
 const SUPPORT_EMAIL = "yefry.avila.zuluaga@gmail.com";
@@ -2446,6 +2446,10 @@ function currentStreak() {
 }
 
 function renderHabitCard() {
+  // The example's two made-up expenses are not a streak.
+  if (exampleMode()) {
+    return "";
+  }
   const streak = currentStreak();
   const milestone = pendingMilestone(streak, state.habits?.celebrated || []);
   if (milestone) {
@@ -2500,6 +2504,7 @@ function renderToday(plan) {
   const homeSummary = budgetSummary();
   return `
     <section class="home-view" aria-label="Resumen del periodo">
+      ${renderExampleBanner()}
       ${renderHabitCard()}
       ${renderWeeklyEntry()}
       ${renderDuePlans()}
@@ -5628,6 +5633,11 @@ function renderOnboardingModal() {
             <span class="step-badge">Paso 1 de 3</span>
             <h2 id="onboarding-title">¿Ganas dinero periódicamente?</h2>
             <p>Así calculamos cuánto tienes disponible en cada periodo.</p>
+            ${
+              cloudState.signedIn
+                ? ""
+                : `<p class="onboarding-example">¿Solo quieres mirar primero? <button class="auth-switch-link" type="button" data-onboarding-example>Probar con un ejemplo</button></p>`
+            }
             <div class="sheet-field">
               <span class="sheet-label">¿Tu ingreso es fijo o variable?</span>
               <div class="onboarding-segmented" data-onboarding-income-type-group>
@@ -6423,6 +6433,7 @@ function bindOnboardingFlowV2(form) {
       updateCategories();
     });
   });
+  form.querySelector("[data-onboarding-example]")?.addEventListener("click", startExampleMode);
   skipButton.addEventListener("click", () => {
     form.querySelectorAll("[data-onboarding-category-chip]").forEach((chip) => chip.classList.remove("is-active"));
     updateCategories();
@@ -6493,21 +6504,24 @@ function handleOnboardingSubmit(event) {
     return;
   }
 
-  state.profile = profileDraft;
-  state.liquidity = {
-    account: numberFrom(data.get("account")),
-    cash: numberFrom(data.get("cash")),
-    initialized: true,
-    updated_at: now
-  };
-  Object.assign(state, settlePeriodIncomeAtOnboarding(profileDraft, todayKey(), now));
-  state.budgetJobs = jobs;
+  applyOnboardingPlan(profileDraft, { account: numberFrom(data.get("account")), cash: numberFrom(data.get("cash")) }, jobs, now);
   state.wins.push({
     id: uid("win"),
     date: todayKey(),
     text: "Creaste tu primer plan y viste cuánto puedes gastar."
   });
   state.lastAlert = "Plan listo. Registra tu primer gasto cuando ocurra.";
+  finishOnboarding();
+}
+
+function applyOnboardingPlan(profileDraft, { account, cash }, jobs, now) {
+  state.profile = profileDraft;
+  state.liquidity = { account, cash, initialized: true, updated_at: now };
+  Object.assign(state, settlePeriodIncomeAtOnboarding(profileDraft, todayKey(), now));
+  state.budgetJobs = jobs;
+}
+
+function finishOnboarding() {
   activateView(DEFAULT_VIEW);
   saveState();
   render();
@@ -6516,6 +6530,92 @@ function handleOnboardingSubmit(event) {
   } else {
     showNoticeSnackbar(state.lastAlert);
   }
+}
+
+// "Probar con un ejemplo": whoever is not ready to type their own money sees the app
+// working with a made-up month (a $2.000.000 salary, three categories, two expenses).
+// profile.example marks it; Inicio says so and "Poner mis números" starts over.
+function examplePlan() {
+  return {
+    incomeAmount: 2000000,
+    account: 1400000,
+    cash: 100000,
+    jobs: [
+      ["Comida", 360000],
+      ["Transporte", 160000],
+      ["Arriendo", 500000]
+    ],
+    expenses: [
+      ["Mercado", 85000, "Comida", 1],
+      ["Bus", 6000, "Transporte", 0]
+    ]
+  };
+}
+
+function startExampleMode() {
+  const EXAMPLE_PLAN = examplePlan();
+  const now = new Date().toISOString();
+  const periodStart = monthStartKey();
+  const profileDraft = {
+    ...state.profile,
+    completed: true,
+    example: true,
+    name: "Ejemplo",
+    incomeCadence: "monthly",
+    incomeType: "fixed",
+    incomeAmount: EXAMPLE_PLAN.incomeAmount,
+    periodStart,
+    semesterStart: periodStart,
+    monthlyIncome: getMonthlyIncome({ ...state.profile, incomeCadence: "monthly", incomeAmount: EXAMPLE_PLAN.incomeAmount }),
+    committedExpenses: 0,
+    updated_at: now
+  };
+  const jobs = EXAMPLE_PLAN.jobs.map(([name, amount]) => ({ name, amount, cadence: "period", id: uniqueCategoryId(name), updated_at: now }));
+  applyOnboardingPlan(profileDraft, { account: EXAMPLE_PLAN.account, cash: EXAMPLE_PLAN.cash }, jobs, now);
+  const today = todayKey();
+  EXAMPLE_PLAN.expenses.forEach(([merchant, amount, categoryName, daysAgo]) => {
+    const date = addDays(today, -daysAgo);
+    addTransaction({
+      merchant,
+      amount,
+      category: jobs.find((job) => job.name === categoryName)?.id || FREE_CATEGORY_ID,
+      budgeted: true,
+      date: date < periodStart ? today : date
+    });
+  });
+  state.lastAlert = "Estás viendo un ejemplo. Cuando quieras, pon tus números desde Inicio.";
+  trackEvent("example_mode", { on: true });
+  finishOnboarding();
+}
+
+function exampleMode() {
+  return Boolean(state.profile?.example);
+}
+
+function renderExampleBanner() {
+  if (!exampleMode()) {
+    return "";
+  }
+  return `
+    <article class="habit-card example-banner" aria-label="Ejemplo">
+      <div>
+        <strong>Estás viendo un ejemplo</strong>
+        <span>Los números son inventados. Registra un gasto o mira el Plan para ver cómo funciona.</span>
+      </div>
+      <button class="btn primary" type="button" data-action="leave-example">Poner mis números</button>
+    </article>
+  `;
+}
+
+// Starts over from the welcome with nothing of the example left, keeping only the
+// settings (theme, squirrel, reminders) and how the app is used (local or account).
+function leaveExampleMode() {
+  const settings = state.settings;
+  const meta = state.meta;
+  state = createDefaultState(todayKey(), DEFAULT_VIEW);
+  state.settings = settings;
+  state.meta = meta;
+  trackEvent("example_mode", { on: false });
 }
 
 function onboardingCategories(data, profile, updatedAt) {
@@ -7254,6 +7354,9 @@ function handleAction(event) {
         updated_at: new Date().toISOString()
       };
       scheduleWeeklySummary();
+    },
+    "leave-example": () => {
+      leaveExampleMode();
     },
     "habit-celebrated": () => {
       const celebrated = state.habits?.celebrated || [];

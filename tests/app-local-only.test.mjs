@@ -126,3 +126,35 @@ test("onboarding: fixed biweekly income, $0 balances, one category, and Inicio o
     ui.close();
   }
 });
+
+// Most testers opened the app and left on the first question (how much they earn).
+// "Probar con un ejemplo" shows the app working with made-up numbers instead, says so on
+// Inicio, and "Poner mis números" starts the welcome over with nothing of it left.
+test("onboarding: 'Probar con un ejemplo' fills a sample month, and 'Poner mis números' starts over", async () => {
+  reset();
+  const ui = await bootSignedOut({ meta: { localOnly: true }, profile: { completed: false }, settings: { mascot: false } });
+  try {
+    await waitFor(ui, () => ui.$("#onboarding-form"));
+    await ui.click("[data-onboarding-example]");
+    await waitFor(ui, () => /Tu dinero libre/.test(ui.text()));
+    let saved = ui.saved();
+    assert.equal(saved.profile.completed, true);
+    assert.equal(saved.profile.example, true);
+    assert.equal(saved.budgetJobs.length, 3);
+    assert.equal(saved.transactions.length, 2);
+    assert.match(ui.text(), /Estás viendo un ejemplo/);
+
+    await ui.click('[data-action="leave-example"]');
+    await waitFor(ui, () => ui.$("#onboarding-form"));
+    assert.ok(ui.$("#onboarding-form"), "the welcome did not come back");
+    saved = ui.saved();
+    assert.equal(saved.profile.completed, false);
+    assert.equal(saved.profile.example, undefined);
+    assert.equal(saved.transactions.length, 0);
+    assert.equal(saved.budgetJobs.length, 0);
+    assert.equal(saved.meta.localOnly, true, "still used without an account");
+    assert.equal(saved.settings.mascot, false, "settings are kept");
+  } finally {
+    ui.close();
+  }
+});

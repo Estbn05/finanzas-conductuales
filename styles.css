@@ -9651,3 +9651,17 @@ html[data-theme="light"] .skeleton {
   display: grid;
   gap: 8px;
 }
+
+/* "Probar con un ejemplo" (app.js startExampleMode / renderExampleBanner). */
+.onboarding-example {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--ds-radius-md, 12px);
+  background: var(--ds-surface-2, rgba(127, 127, 127, 0.08));
+  color: var(--ds-muted);
+  font-size: 0.88rem;
+}
+
+.example-banner {
+  border-left: 4px solid var(--ds-amber);
+}
