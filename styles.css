@@ -9490,3 +9490,50 @@ html[data-theme="light"] .skeleton {
     opacity: 0.4;
   }
 }
+
+/* The squirrel next to libre (app.js renderMascot). Decorative: the same state is said in
+   words by the prediction card. */
+.money-mascot {
+  position: absolute;
+  top: 42px;
+  right: 6px;
+  width: 84px;
+  height: 84px;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.18));
+  animation: mascot-in 420ms ease-out both;
+}
+
+.money-bar.has-mascot > strong[data-amount],
+.money-bar.has-mascot > .money-caption {
+  max-width: calc(100% - 88px);
+}
+
+.reconcile-mascot {
+  position: static;
+  justify-self: center;
+  width: 112px;
+  height: 112px;
+}
+
+@keyframes mascot-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .money-mascot { animation: none; }
+}
+
+@media (max-width: 560px) {
+  .money-bar.has-mascot > strong[data-amount] {
+    font-size: min(2.9rem, 9.6vw);
+  }
+
+  .money-bar.has-mascot .money-mascot {
+    top: 48px;
+    width: 76px;
+    height: 76px;
+  }
+}

@@ -574,3 +574,26 @@ test("re-rendering the same screen keeps it still; a new screen, sheet or amount
     ui.close();
   }
 });
+
+// The squirrel next to libre: its face follows the prediction (never sad or angry), and
+// Datos turns it off.
+test("the squirrel sits next to libre and Datos hides it", async () => {
+  const ui = await bootApp({ savedState: returningUserState() });
+  try {
+    for (let i = 0; i < 40 && !ui.$(".money-mascot"); i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      await settle(ui.window);
+    }
+    const mascot = ui.$(".money-mascot");
+    assert.ok(mascot, "the squirrel shows on Inicio");
+    assert.ok(["tranquila", "contenta", "pensativa"].includes(mascot.dataset.mascot));
+    assert.match(mascot.getAttribute("src"), /^assets\/mascot\/ardilla-\w+\.png$/);
+    await ui.click('[data-view="profile"]');
+    await ui.click('[data-action="set-mascot"][data-mascot-choice="off"]');
+    assert.equal(ui.saved().settings.mascot, false);
+    await ui.click('[data-view="today"]');
+    assert.equal(ui.$(".money-mascot"), null);
+  } finally {
+    ui.close();
+  }
+});

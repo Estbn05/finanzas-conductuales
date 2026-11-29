@@ -21,7 +21,7 @@ import {
   resolvePeriodIncome,
   settlePeriodIncomeAtOnboarding,
   spendByCategory as getSpendByCategory
-} from "./finance-core.js?v=1.1.121";
+} from "./finance-core.js?v=1.1.124";
 import {
   SMALL_EXPENSE_THRESHOLD,
   categoryTrend,
@@ -34,12 +34,12 @@ import {
   periodMovements,
   smallExpenses,
   weekdayPattern
-} from "./movements.js?v=1.1.121";
-import { isStale, looksLikeEarlyPay, looksLikePay, readSuggestions, unreadableNotifications } from "./bank-notifications.js?v=1.1.121";
-import { categoryIntent, suggestCategory } from "./categorize.js?v=1.1.121";
-import { bankBoxKey, matchPockets, missingCandidates, readPocketsFromScreens, reconcileRows, reconcileStatus, reconcileSummary } from "./reconcile.js?v=1.1.121";
-import { periodExportMarkdown, periodReview } from "./period-review.js?v=1.1.121";
-import { duePlans, normalizeRepeat, plannedTotal, registerOccurrence, skipOccurrence, undoOccurrence } from "./planned.js?v=1.1.121";
+} from "./movements.js?v=1.1.124";
+import { isStale, looksLikeEarlyPay, looksLikePay, readSuggestions, unreadableNotifications } from "./bank-notifications.js?v=1.1.124";
+import { categoryIntent, suggestCategory } from "./categorize.js?v=1.1.124";
+import { bankBoxKey, matchPockets, missingCandidates, readPocketsFromScreens, reconcileRows, reconcileStatus, reconcileSummary } from "./reconcile.js?v=1.1.124";
+import { periodExportMarkdown, periodReview } from "./period-review.js?v=1.1.124";
+import { duePlans, normalizeRepeat, plannedTotal, registerOccurrence, skipOccurrence, undoOccurrence } from "./planned.js?v=1.1.124";
 import {
   DEFAULT_MERCHANT,
   DEFAULT_REMINDER_TIME,
@@ -88,7 +88,7 @@ import {
   remoteChangedSinceLastSync,
   CREDIT_PAYMENTS_LIMIT,
   uid
-} from "./state-model.js?v=1.1.121";
+} from "./state-model.js?v=1.1.124";
 import {
   clearStoredCloudSession,
   deleteCloudAccount,
@@ -105,8 +105,8 @@ import {
   signInToCloud,
   signOutFromCloud,
   signUpToCloud
-} from "./sync-client.js?v=1.1.121";
-import { createMetrics } from "./metrics.js?v=1.1.121";
+} from "./sync-client.js?v=1.1.124";
+import { createMetrics } from "./metrics.js?v=1.1.124";
 
 const STORAGE_KEY = "finanzas-conductuales:v1";
 const SUPPORT_EMAIL = "yefry.avila.zuluaga@gmail.com";
@@ -1594,6 +1594,13 @@ function renderThemeSwitcher() {
         <button class="theme-choice ${metrics.isOn() ? "" : "is-active"}" type="button" data-action="set-metrics" data-metrics-choice="off" aria-pressed="${!metrics.isOn()}">No</button>
       </div>
     </div>
+    <div class="theme-switcher" role="group" aria-label="Mostrar la ardilla">
+      <span>Mostrar la ardilla</span>
+      <div class="theme-options">
+        <button class="theme-choice ${mascotOn() ? "is-active" : ""}" type="button" data-action="set-mascot" data-mascot-choice="on" aria-pressed="${mascotOn()}">Sí</button>
+        <button class="theme-choice ${mascotOn() ? "" : "is-active"}" type="button" data-action="set-mascot" data-mascot-choice="off" aria-pressed="${!mascotOn()}">No</button>
+      </div>
+    </div>
     <div class="theme-switcher" role="group" aria-label="Cambiar tema">
       <span>Apariencia</span>
       <div class="theme-options">
@@ -2189,6 +2196,29 @@ function bindMoneyMini() {
   mini.addEventListener("click", () => window.scrollTo({ top: 0, behavior: "smooth" }));
 }
 
+// The squirrel next to libre (assets/mascot). Its face follows the prediction, gently:
+// contenta when the period is on track, pensativa when the margin is tight or short,
+// tranquila while there is not enough to say, eufórica only to celebrate (everything in
+// Cuadrar con tu banco adds up). Never sad or angry: a slip is information, not a scolding.
+// Off with Datos → "Mostrar la ardilla".
+
+function mascotOn() {
+  return state.settings?.mascot !== false;
+}
+
+function mascotMood(status) {
+  if (status === "healthy") return "contenta";
+  if (status === "tight" || status === "risk" || status === "over_reserved") return "pensativa";
+  return "tranquila";
+}
+
+function renderMascot(mood, extraClass = "") {
+  if (!mascotOn() || !["tranquila", "contenta", "pensativa", "euforica"].includes(mood)) {
+    return "";
+  }
+  return `<img class="money-mascot ${extraClass}" src="assets/mascot/ardilla-${mood}.png" alt="" aria-hidden="true" data-mascot="${mood}" width="256" height="256" decoding="async">`;
+}
+
 function renderHeader(plan) {
   const summary = budgetSummary();
   const liquidity = liquiditySummary(summary);
@@ -2196,7 +2226,8 @@ function renderHeader(plan) {
 
   return `
     ${renderIncomeAppliedBanner()}
-    <header class="money-bar ${summary.overReserved ? "danger" : ""}" aria-label="Tu dinero libre">
+    <header class="money-bar ${summary.overReserved ? "danger" : ""} ${mascotOn() ? "has-mascot" : ""}" aria-label="Tu dinero libre">
+      ${renderMascot(mascotMood(periodPrediction().status))}
       <div class="money-context"><span>Tu dinero libre</span><span>${period}</span></div>
       <strong data-amount="${Math.round(summary.freeRemaining)}">${formatMoney(summary.freeRemaining)}</strong>
       ${renderTodayChange()}
@@ -3067,6 +3098,7 @@ function renderReconcileScreen() {
           <h1>Cuadrar con tu banco</h1>
         </div>
       </div>
+      ${totals.checked >= 2 && totals.matching === totals.checked ? renderMascot("euforica", "reconcile-mascot") : ""}
       <p class="reconcile-intro">Escribe lo que dice cada cajita o bolsillo de tu banco y la app te dice si coincide con lo que le queda a cada categoría.${
         totals.checked ? ` <strong>Cuadran ${totals.matching} de ${totals.checked}.</strong>` : ""
       }</p>
@@ -7115,6 +7147,13 @@ function handleAction(event) {
     "disable-biometric": () => disableBiometric(),
     "retry-cloud-sync": () => {
       pushCloudState();
+    },
+    "set-mascot": () => {
+      state.settings = {
+        ...(state.settings || {}),
+        mascot: event.currentTarget.dataset.mascotChoice === "on",
+        updated_at: new Date().toISOString()
+      };
     },
     "set-haptics": () => {
       state.settings = {
