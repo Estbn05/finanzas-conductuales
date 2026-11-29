@@ -27,7 +27,9 @@ final class BankSuggestionNotifier {
     // A notice older than this when it reaches the listener (Android re-delivering the
     // shade after a reconnect) was seen long ago: no new "¿Lo registras?" for it.
     private static final long FRESH_MS = 15 * 60 * 1000;
-    private static final Pattern AMOUNT = Pattern.compile("\\$\\s?\\d|\\d{1,3}(\\.\\d{3})+,\\d{2}");
+    // "$45.000", "MXN 12,000", or a bare amount with both marks, Colombian (20.000,00) or
+    // Mexican (20,000.00) style. Same reading as bank-notifications.js parseAmount.
+    private static final Pattern AMOUNT = Pattern.compile("\\$\\s?\\d|(cop|mxn)\\s?\\d|\\d{1,3}(\\.\\d{3})+,\\d{2}|\\d{1,3}(,\\d{3})+\\.\\d{2}");
     private static final Pattern MOVEMENT = Pattern.compile("compra|pag|envi|recib|retir|transfer|devoluci|reembols|revers|lleg|abon|consign");
     // Money that went out (the app's "expense"): only these get "Registrar" in the shade.
     // Money in, refunds and card payments still open the app, where they need a choice.

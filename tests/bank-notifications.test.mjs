@@ -308,3 +308,19 @@ test("real Nu: a transfer to someone who also sent money that day shows their fu
     [["expense", "Juan Sebastian Garcia Rodriguez"], ["income", "Juan Sebastian Garcia Rodriguez"]]
   );
 });
+
+// Testers outside Colombia (Mexico, November 2026) write money the other way round:
+// "$1,234.56" is what "$1.234,56" is here. The last separator followed by one or two digits
+// is the decimal one; groups of three are thousands, whichever mark is used.
+test("amounts in the Mexican format read the same as the Colombian one", () => {
+  assert.equal(parseAmount("Compraste $1,234.56 en OXXO"), 1_235);
+  assert.equal(parseAmount("por $ 1,250,000.00"), 1_250_000);
+  assert.equal(parseAmount("Compraste $45,000 en Walmart"), 45_000, "one group of three is thousands");
+  assert.equal(parseAmount("MXN 12,000"), 12_000);
+  assert.equal(parseAmount("12,000.50 MXN"), 12_001);
+  assert.equal(parseAmount("Recibiste 20,000.00 en tu cuenta"), 20_000, "bare amount with both separators");
+  assert.equal(parseAmount("valor $8,5"), 9, "one decimal digit");
+  assert.equal(parseAmount("Compraste $45.000 en Terpel."), 45_000, "Colombian, sentence period");
+  assert.equal(parseAmount("por $1.234,56"), 1_235);
+  assert.equal(parseAmount("el 12,10,2026"), 0, "not a valid grouping");
+});

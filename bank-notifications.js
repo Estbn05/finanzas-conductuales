@@ -54,18 +54,47 @@ function plain(text) {
 // so a bare number also counts when it has both separators, which a code or a card's last
 // digits never do; a sentence's final period after it is fine ("te envió 2.059.928,00.").
 // Returns whole pesos, or 0 when there is no amount.
+// A written number to pesos, in either way of writing money: Colombian "1.234,56" or
+// Mexican "1,234.56". With both marks the last one is the decimal one; with one mark used
+// once, one or two digits after it are decimals and three are thousands ("$45.000",
+// "$45,000"); used more than once it groups thousands. 0 when the grouping is not money.
+export function amountFromNumber(raw) {
+  const number = String(raw || "");
+  const lastDot = number.lastIndexOf(".");
+  const lastComma = number.lastIndexOf(",");
+  let decimal = "";
+  if (lastDot >= 0 && lastComma >= 0) {
+    decimal = lastDot > lastComma ? "." : ",";
+  } else if (lastDot >= 0 || lastComma >= 0) {
+    const mark = lastDot >= 0 ? "." : ",";
+    const after = number.length - number.lastIndexOf(mark) - 1;
+    if (number.split(mark).length === 2 && after !== 3) {
+      decimal = mark;
+    }
+  }
+  const cut = decimal ? number.lastIndexOf(decimal) : number.length;
+  const whole = number.slice(0, cut);
+  const cents = decimal ? number.slice(cut + 1) : "";
+  if (decimal && (!/^\d{1,2}$/.test(cents) || whole.includes(decimal))) {
+    return 0;
+  }
+  if (!/^\d+$/.test(whole) && !/^\d{1,3}(\.\d{3})+$/.test(whole) && !/^\d{1,3}(,\d{3})+$/.test(whole)) {
+    return 0;
+  }
+  return Math.round(Number(whole.replace(/[.,]/g, "")) + Number(`0.${cents || "0"}`));
+}
+
+const NUMBER = String.raw`\d[\d.,]*\d|\d`;
+// "$45.000", "COP 12.000", "12.000 pesos", or a bare amount written with both marks
+// ("Recibiste 20.000,00", "20,000.00"), which only money is.
+const AMOUNT = new RegExp(
+  String.raw`(?:\$|COP|MXN)\s*(${NUMBER})|(${NUMBER})\s*(?:COP|MXN|pesos)\b|(?<![\d.,])(\d{1,3}(?:\.\d{3})+,\d{2}|\d{1,3}(?:,\d{3})+\.\d{2})(?![\d,]|\.\d)`,
+  "i"
+);
+
 export function parseAmount(text) {
-  const match = String(text || "").match(
-    /(?:\$|COP)\s*([\d.]+(?:,\d{1,2})?)|([\d.]+(?:,\d{1,2})?)\s*(?:COP|pesos)\b|(?<![\d.,])(\d{1,3}(?:\.\d{3})+,\d{2})(?![\d,]|\.\d)/i
-  );
-  if (!match) {
-    return 0;
-  }
-  const [whole, cents = "0"] = (match[1] || match[2] || match[3]).split(",");
-  if (!/^\d{1,3}(\.\d{3})*$|^\d+$/.test(whole)) {
-    return 0;
-  }
-  return Math.round(Number(whole.replace(/\./g, "")) + Number(`0.${cents}`));
+  const match = String(text || "").match(AMOUNT);
+  return match ? amountFromNumber(match[1] || match[2] || match[3]) : 0;
 }
 
 function titleCase(name) {
