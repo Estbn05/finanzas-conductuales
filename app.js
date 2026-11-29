@@ -21,7 +21,7 @@ import {
   resolvePeriodIncome,
   settlePeriodIncomeAtOnboarding,
   spendByCategory as getSpendByCategory
-} from "./finance-core.js?v=1.1.130";
+} from "./finance-core.js?v=1.1.131";
 import {
   SMALL_EXPENSE_THRESHOLD,
   activityStreak,
@@ -39,12 +39,12 @@ import {
   periodMovements,
   smallExpenses,
   weekdayPattern
-} from "./movements.js?v=1.1.130";
-import { isStale, looksLikeEarlyPay, looksLikePay, readSuggestions, unreadableNotifications } from "./bank-notifications.js?v=1.1.130";
-import { categoryIntent, suggestCategory } from "./categorize.js?v=1.1.130";
-import { bankBoxKey, matchPockets, missingCandidates, readPocketsFromScreens, reconcileRows, reconcileStatus, reconcileSummary } from "./reconcile.js?v=1.1.130";
-import { periodExportMarkdown, periodReview } from "./period-review.js?v=1.1.130";
-import { duePlans, normalizeRepeat, plannedTotal, registerOccurrence, skipOccurrence, undoOccurrence } from "./planned.js?v=1.1.130";
+} from "./movements.js?v=1.1.131";
+import { isStale, looksLikeEarlyPay, looksLikePay, readSuggestions, unreadableNotifications } from "./bank-notifications.js?v=1.1.131";
+import { categoryIntent, suggestCategory } from "./categorize.js?v=1.1.131";
+import { bankBoxKey, matchPockets, missingCandidates, readPocketsFromScreens, reconcileRows, reconcileStatus, reconcileSummary } from "./reconcile.js?v=1.1.131";
+import { periodExportMarkdown, periodReview } from "./period-review.js?v=1.1.131";
+import { duePlans, normalizeRepeat, plannedTotal, registerOccurrence, skipOccurrence, undoOccurrence } from "./planned.js?v=1.1.131";
 import {
   DEFAULT_MERCHANT,
   DEFAULT_REMINDER_TIME,
@@ -93,7 +93,7 @@ import {
   remoteChangedSinceLastSync,
   CREDIT_PAYMENTS_LIMIT,
   uid
-} from "./state-model.js?v=1.1.130";
+} from "./state-model.js?v=1.1.131";
 import {
   clearStoredCloudSession,
   deleteCloudAccount,
@@ -110,8 +110,8 @@ import {
   signInToCloud,
   signOutFromCloud,
   signUpToCloud
-} from "./sync-client.js?v=1.1.130";
-import { createMetrics } from "./metrics.js?v=1.1.130";
+} from "./sync-client.js?v=1.1.131";
+import { createMetrics } from "./metrics.js?v=1.1.131";
 
 const STORAGE_KEY = "finanzas-conductuales:v1";
 const SUPPORT_EMAIL = "yefry.avila.zuluaga@gmail.com";

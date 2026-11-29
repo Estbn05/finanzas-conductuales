@@ -166,6 +166,17 @@ select {
   font: inherit;
 }
 
+/* Taps on controls never wait for, or trigger, a double-tap zoom (pinch zoom still works). */
+button,
+a,
+input,
+select,
+textarea,
+label,
+[data-action] {
+  touch-action: manipulation;
+}
+
 button:disabled {
   cursor: not-allowed;
   opacity: 0.56;
