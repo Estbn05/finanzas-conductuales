@@ -21,7 +21,7 @@ import {
   resolvePeriodIncome,
   settlePeriodIncomeAtOnboarding,
   spendByCategory as getSpendByCategory
-} from "./finance-core.js?v=1.1.131";
+} from "./finance-core.js?v=1.1.132";
 import {
   SMALL_EXPENSE_THRESHOLD,
   activityStreak,
@@ -39,12 +39,12 @@ import {
   periodMovements,
   smallExpenses,
   weekdayPattern
-} from "./movements.js?v=1.1.131";
-import { isStale, looksLikeEarlyPay, looksLikePay, readSuggestions, unreadableNotifications } from "./bank-notifications.js?v=1.1.131";
-import { categoryIntent, suggestCategory } from "./categorize.js?v=1.1.131";
-import { bankBoxKey, matchPockets, missingCandidates, readPocketsFromScreens, reconcileRows, reconcileStatus, reconcileSummary } from "./reconcile.js?v=1.1.131";
-import { periodExportMarkdown, periodReview } from "./period-review.js?v=1.1.131";
-import { duePlans, normalizeRepeat, plannedTotal, registerOccurrence, skipOccurrence, undoOccurrence } from "./planned.js?v=1.1.131";
+} from "./movements.js?v=1.1.132";
+import { isStale, looksLikeEarlyPay, looksLikePay, readSuggestions, unreadableNotifications } from "./bank-notifications.js?v=1.1.132";
+import { categoryIntent, suggestCategory } from "./categorize.js?v=1.1.132";
+import { bankBoxKey, matchPockets, missingCandidates, readPocketsFromScreens, reconcileRows, reconcileStatus, reconcileSummary } from "./reconcile.js?v=1.1.132";
+import { periodExportMarkdown, periodReview } from "./period-review.js?v=1.1.132";
+import { duePlans, normalizeRepeat, plannedTotal, registerOccurrence, skipOccurrence, undoOccurrence } from "./planned.js?v=1.1.132";
 import {
   DEFAULT_MERCHANT,
   DEFAULT_REMINDER_TIME,
@@ -93,7 +93,7 @@ import {
   remoteChangedSinceLastSync,
   CREDIT_PAYMENTS_LIMIT,
   uid
-} from "./state-model.js?v=1.1.131";
+} from "./state-model.js?v=1.1.132";
 import {
   clearStoredCloudSession,
   deleteCloudAccount,
@@ -110,8 +110,8 @@ import {
   signInToCloud,
   signOutFromCloud,
   signUpToCloud
-} from "./sync-client.js?v=1.1.131";
-import { createMetrics } from "./metrics.js?v=1.1.131";
+} from "./sync-client.js?v=1.1.132";
+import { createMetrics } from "./metrics.js?v=1.1.132";
 
 const STORAGE_KEY = "finanzas-conductuales:v1";
 const SUPPORT_EMAIL = "yefry.avila.zuluaga@gmail.com";
@@ -1450,7 +1450,9 @@ function moveTour(delta) {
 // opens "Registrar gasto" when tapped) was buried in Datos and off by default, so most
 // people never found it. Only once — the first tour — and only if it is not on yet.
 function shouldOfferDailyReminder() {
-  return !state.settings.tourDone
+  // Someone just looking at the example has not decided to use the app yet.
+  return !exampleMode()
+    && !state.settings.tourDone
     && !normalizeDailyReminder(state.dailyReminder).enabled
     && notificationPermissionStatus() !== "unsupported";
 }
@@ -2654,7 +2656,7 @@ function renderPredictionDetailsModal() {
 
 function predictionOutcomeText(prediction) {
   if (prediction.status === "risk") {
-    return `Si sigues a este ritmo, podrian faltar ${formatMoney(prediction.shortage)}.`;
+    return `Si sigues a este ritmo, podrían faltar ${formatMoney(prediction.shortage)}.`;
   }
   if (prediction.status === "healthy" || prediction.status === "tight") {
     return `Si sigues a este ritmo, llegarías con ${formatMoney(Math.max(0, prediction.projectedEndFree))}.`;
@@ -2706,18 +2708,18 @@ function predictionCopy(prediction, endDate) {
     return "El periodo termina hoy. Guarda el resultado real antes de ajustar el siguiente plan.";
   }
   if (prediction.status === "empty") {
-    return `Quedan ${formatDays(prediction.remainingDays)} hasta ${endDate}. Cuando haya gasto libre real, la app empezará a observar el ritmo.`;
+    return `${daysLeftUntil(prediction.remainingDays, endDate)}. Cuando haya gasto libre real, la app empezará a observar el ritmo.`;
   }
   if (prediction.status === "learning") {
-    return `Quedan ${formatDays(prediction.remainingDays)} hasta ${endDate}. Hay datos, pero todavía no los extrapolo para evitar falsas alarmas.`;
+    return `${daysLeftUntil(prediction.remainingDays, endDate)}. Hay datos, pero todavía no los extrapolo para evitar falsas alarmas.`;
   }
   if (prediction.status === "risk") {
     if (prediction.freeToday < 0 && prediction.dailyRate === 0) {
-      return `Quedan ${formatDays(prediction.remainingDays)} hasta ${endDate}. Hoy ya faltan ${formatMoney(prediction.shortage)} de dinero libre.`;
+      return `${daysLeftUntil(prediction.remainingDays, endDate)}. Hoy ya faltan ${formatMoney(prediction.shortage)} de dinero libre.`;
     }
-    return `Quedan ${formatDays(prediction.remainingDays)} hasta ${endDate}. Si el ritmo se mantiene, podrian faltar ${formatMoney(prediction.shortage)}.`;
+    return `${daysLeftUntil(prediction.remainingDays, endDate)}. Si el ritmo se mantiene, podrían faltar ${formatMoney(prediction.shortage)}.`;
   }
-  return `Quedan ${formatDays(prediction.remainingDays)} hasta ${endDate}. Si el ritmo se mantiene, llegarías con ${formatMoney(Math.max(0, prediction.projectedEndFree))}.`;
+  return `${daysLeftUntil(prediction.remainingDays, endDate)}. Si el ritmo se mantiene, llegarías con ${formatMoney(Math.max(0, prediction.projectedEndFree))}.`;
 }
 
 function predictionAmountLabel(prediction) {
@@ -2756,6 +2758,12 @@ function predictionStatusLabel(status) {
     over_reserved: "Revisar plan"
   };
   return labels[status] || labels.healthy;
+}
+
+// "Queda 1 día hasta 30 de nov" / "Quedan 3 días hasta 30 de nov".
+function daysLeftUntil(days, endDate) {
+  const count = Math.max(0, Math.round(Number(days || 0)));
+  return `${count === 1 ? "Queda" : "Quedan"} ${formatDays(count)} hasta ${endDate}`;
 }
 
 function formatDays(days) {

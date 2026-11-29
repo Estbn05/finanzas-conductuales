@@ -9676,3 +9676,17 @@ html[data-theme="light"] .skeleton {
 .example-banner {
   border-left: 4px solid var(--ds-amber);
 }
+
+/* Text-sized links ("Cómo se calculó", "Editar límites") keep their look but take a
+   finger-sized tap: the invisible ::after reaches about 44px tall. */
+.home-plan-link,
+.prediction-detail-link {
+  position: relative;
+}
+
+.home-plan-link::after,
+.prediction-detail-link::after {
+  content: "";
+  position: absolute;
+  inset: -13px -8px;
+}
