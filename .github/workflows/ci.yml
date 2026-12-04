@@ -1,8 +1,7 @@
 name: Tests
 
 # Every push and pull request runs the whole suite (syntax checks + unit and jsdom
-# tests). GitHub Pages is not deployed from here: it publishes docs/ (the privacy
-# policy Google Play links to) through the repository's branch-based Pages setting.
+# tests). GitHub Pages is deployed by pages.yml (docs/ at the root, the web app at /app/).
 on:
   push:
     branches:
