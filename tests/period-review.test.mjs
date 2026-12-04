@@ -83,3 +83,14 @@ test("the export is a Markdown document with every movement of the period, oldes
   assert.match(rows[1], /\| Rappi \/ domicilio \|/, "a '|' in a note does not break the table");
   assert.match(rows[2], /\+\$80\.000 \|$/);
 });
+
+test("the period review works where Object.hasOwn does not exist (older Android WebViews)", () => {
+  const original = Object.hasOwn;
+  delete Object.hasOwn;
+  try {
+    const again = periodReview({ transactions, window: october, previous: september, categoryName: (id) => names[id] });
+    assert.equal(again.spent, 200_000);
+  } finally {
+    Object.hasOwn = original;
+  }
+});
