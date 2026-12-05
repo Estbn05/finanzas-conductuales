@@ -437,6 +437,27 @@ test("Cuadrar con tu banco: each pocket against the bank, interest noted into it
     assert.match(row("Libre").textContent, /Tu banco tiene \$\s?159\.000 menos/);
     assert.match(ui.text(), /Cuadran 1 de 2/);
     assert.match(ui.text(), /Tu efectivo \(\$\s?50\.000\) no está en el banco/);
+    assert.equal(row("Libre").querySelector('[data-action="open-edit-job"]'), null, "libre is not a category");
+
+    // A pocket with more money than the app expects: a button straight to Editar categoría.
+    await type("box:soat", "400000");
+    assert.match(row("Soat").textContent, /Tu banco tiene \$\s?48\.271 más\. Si es plata para esto, súbela en la categoría\./);
+    assert.equal(row("Parqueadero").querySelector('[data-action="open-edit-job"]'), null, "nothing to fix where it was not checked");
+    await ui.click('.reconcile-row [data-action="open-edit-job"][data-id="soat"]');
+    assert.match(ui.$("#edit-job-title").textContent, /Editar Soat/);
+    const edit = ui.$("#edit-job-form");
+    assert.equal(edit.elements.namedItem("fundMode").value, "add", "the difference comes filled in, to add");
+    assert.equal(edit.elements.namedItem("fundDelta").value, "48271");
+    edit.requestSubmit();
+    await settle(ui.window);
+    assert.deepEqual(ui.saved().budgetJobs.find((job) => job.id === "soat").topUps.map((topUp) => topUp.amount), [1729, 48271]);
+    assert.match(row("Soat").textContent, /Cuadra\./, "one tap and it adds up");
+    await ui.click('[data-view="budget"]');
+    await ui.click('[data-action="open-edit-job"][data-id="soat"]');
+    assert.equal(ui.$("#edit-job-form").elements.namedItem("fundDelta").value, "", "from the plan it opens empty");
+    await ui.click('[data-action="close-plan-sheet"]');
+    await ui.click('[data-view="reconcile"]');
+    await waitFor(ui, ".reconcile-row");
 
     // Parqueadero joins the "Varios" pocket from Editar categoría, picked from a list:
     // its own pocket, the other categories' and "Otra…".
@@ -674,6 +695,41 @@ test("Inicio: a category spent exactly to its limit (the rent, paid) reads 'Comp
     assert.equal(row("Arriendo").querySelector(".category-status").textContent.trim(), "Completo · 100%");
     assert.ok(row("Arriendo").querySelector(".bar").classList.contains("good"), "a paid category is not painted as danger");
     assert.equal(row("Mercado").querySelector(".category-status").textContent.trim(), "Crítica · 97%");
+  } finally {
+    ui.close();
+  }
+});
+
+test("Cuadrar con tu banco: a category with a fixed amount per period takes the pocket's difference for this period only", async () => {
+  const start = todayKey();
+  const ui = await bootApp({
+    savedState: returningUserState({
+      profile: { ...returningUserState().profile, incomeType: "fixed", incomeAmount: 1_500_000, periodStart: start },
+      liquidity: { initialized: true, account: 2_000_000, cash: 0, credit: 0 },
+      periodIncomeStatus: { windowStart: start, applied: true, amount: 0, bannerDismissed: true, location: "account" },
+      budgetJobs: [{ id: "gas", name: "Gasolina", amount: 100_000, cadence: "monthly" }]
+    })
+  });
+  try {
+    await waitFor(ui, '[data-view="budget"]');
+    await ui.click('[data-view="budget"]');
+    await ui.click('[data-view="reconcile"]');
+    await waitFor(ui, '[data-reconcile-key="box:gasolina"]');
+    const input = ui.$('[data-reconcile-key="box:gasolina"]');
+    input.value = "247464";
+    input.dispatchEvent(new ui.window.Event("change", { bubbles: true }));
+    await settle(ui.window);
+    await ui.click('.reconcile-row [data-action="open-edit-job"][data-id="gas"]');
+    const edit = ui.$("#edit-job-form");
+    assert.equal(edit.elements.namedItem("fundDelta").value, "147464");
+    edit.requestSubmit();
+    await settle(ui.window);
+    const gas = ui.saved().budgetJobs.find((job) => job.id === "gas");
+    assert.equal(gas.amount, 100_000, "the amount per period does not change");
+    assert.deepEqual(gas.topUps.map((topUp) => topUp.amount), [147_464]);
+    assert.match(ui.text(), /Apartaste \$\s?147\.464 más en Gasolina este periodo/);
+    await waitFor(ui, '[data-reconcile-key="box:gasolina"]');
+    assert.match(ui.text(), /Cuadra\./);
   } finally {
     ui.close();
   }

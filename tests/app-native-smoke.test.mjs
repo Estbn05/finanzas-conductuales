@@ -974,3 +974,32 @@ test("the weekly summary is planned for Sunday evening and its notification open
     ui.close();
   }
 });
+
+test("the full history is saved to the phone's Documents, not only handed to the share sheet", async () => {
+  const native = fakeCapacitor();
+  const savedState = returningUserState({
+    transactions: [
+      { id: "now", date: todayKey(), amount: 25_000, merchant: "Terpel", category: "", labeled: false, source: "cash" },
+      { id: "old", date: dateDaysAgo(70), amount: 60_000, merchant: "Rappi", category: "", labeled: false, source: "account" }
+    ]
+  });
+  const ui = await bootApp({ savedState, beforeBoot: native.install });
+  try {
+    await waitFor(ui, '[data-view="budget"]');
+    await ui.click('[data-view="budget"]');
+    await waitFor(ui, '[data-view="periodClose"]');
+    await ui.click('[data-view="periodClose"]');
+    await ui.click('[data-action="save-history-export"]');
+    await settle(ui.window);
+    const [file] = native.calls.files;
+    assert.equal(file.directory, "DOCUMENTS");
+    assert.equal(file.path, `Finanzas Conductuales/mi-historial-${todayKey()}.md`);
+    assert.equal(file.recursive, true);
+    assert.match(file.data, /^# Mis finanzas: historial completo/);
+    assert.match(file.data, /Terpel/);
+    assert.match(file.data, /Rappi/, "an older period is included");
+    assert.equal(native.calls.shares.length, 0, "kept, not shared");
+  } finally {
+    ui.close();
+  }
+});

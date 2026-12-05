@@ -2,8 +2,8 @@
 // read or hand to an AI ("Analízalo con una IA"). Pure: app.js passes the period's records
 // and the words it shows for ids (categoryName, locationLabel); tested in
 // tests/period-review.test.mjs.
-import { FREE_CATEGORY_ID } from "./finance-core.js?v=1.1.135";
-import { inWindow, merchantTotals, previousWindow } from "./movements.js?v=1.1.135";
+import { FREE_CATEGORY_ID } from "./finance-core.js?v=1.1.141";
+import { inWindow, merchantTotals, previousWindow } from "./movements.js?v=1.1.141";
 
 const sum = (items) => items.reduce((total, item) => total + Number(item.amount || 0), 0);
 
@@ -177,22 +177,101 @@ export function periodExportMarkdown(review, context) {
     );
   }
 
+  lines.push("", "## Todos los movimientos", "", ...movementTable(movements, locationLabel));
+  return `${lines.join("\n").replace(/\n{3,}/g, "\n\n").trim()}\n`;
+}
+
+// Every movement, oldest first, as a Markdown table.
+function movementTable(movements, locationLabel) {
   const sorted = movements.slice().sort(byDate);
-  lines.push(
+  if (!sorted.length) {
+    return ["Sin movimientos registrados."];
+  }
+  return [
+    "| Fecha | Tipo | Detalle | Categoría | Medio | Monto |",
+    "| --- | --- | --- | --- | --- | --- |",
+    ...sorted.map((movement) =>
+      movement.kind === "income"
+        ? `| ${String(movement.date).slice(0, 10)} | Ingreso | ${cell(movement.detail)} | - | ${cell(locationLabel(movement.location))} | +${money(movement.amount)} |`
+        : `| ${String(movement.date).slice(0, 10)} | Gasto | ${cell(movement.detail)} | ${cell(movement.category)} | ${cell(locationLabel(movement.source))} | -${money(movement.amount)} |`
+    )
+  ];
+}
+
+// Every pay period the user has records for, in one Markdown document to keep or hand to
+// an AI: a table comparing the periods, where the money went over the whole history, and
+// then each period with its categories, stores and movements. `periods` is oldest first:
+// { label, review (periodReview), movements, current, closure } where closure is what the
+// app kept when the period ended ({ income, freeFinal, status }) or null. Never includes
+// the user's name, email or account numbers.
+export function periodHistoryMarkdown(periods, context) {
+  const { generatedOn, cadenceLabel = "", locationLabel = (value) => value, statusLabel = (value) => value } = context;
+  const list = periods.filter((period) => period.review.expenseCount > 0 || period.review.incomeCount > 0 || period.current);
+  const totals = new Map();
+  const stores = new Map();
+  list.forEach((period) => {
+    period.review.categories.forEach((category) => {
+      const total = totals.get(category.name) || { name: category.name, total: 0, count: 0 };
+      total.total += category.total;
+      total.count += category.count;
+      totals.set(category.name, total);
+    });
+    period.movements.filter((movement) => movement.kind === "expense").forEach((movement) => {
+      const name = String(movement.detail || "").split(" - ")[0].trim();
+      if (!name) return;
+      const key = name.toLowerCase();
+      const store = stores.get(key) || { name, total: 0, count: 0 };
+      store.total += Number(movement.amount || 0);
+      store.count += 1;
+      stores.set(key, store);
+    });
+  });
+  const spent = list.reduce((total, period) => total + period.review.spent, 0);
+  const lines = [
+    "# Mis finanzas: historial completo",
     "",
-    "## Todos los movimientos",
+    `Exportado de Finanzas Conductuales el ${generatedOn}. Montos en pesos colombianos.`,
+    list.length
+      ? `${list.length} ${list.length === 1 ? "periodo" : "periodos"}${cadenceLabel ? ` (${cadenceLabel.toLowerCase()})` : ""}, del ${list[0].label.split(" - ")[0]} al ${list[list.length - 1].label.split(" - ").pop()}.`
+      : "Todavía no hay movimientos registrados.",
     "",
-    ...(sorted.length
-      ? [
-          "| Fecha | Tipo | Detalle | Categoría | Medio | Monto |",
-          "| --- | --- | --- | --- | --- | --- |",
-          ...sorted.map((movement) =>
-            movement.kind === "income"
-              ? `| ${String(movement.date).slice(0, 10)} | Ingreso | ${cell(movement.detail)} | - | ${cell(locationLabel(movement.location))} | +${money(movement.amount)} |`
-              : `| ${String(movement.date).slice(0, 10)} | Gasto | ${cell(movement.detail)} | ${cell(movement.category)} | ${cell(locationLabel(movement.source))} | -${money(movement.amount)} |`
-          )
-        ]
-      : ["Sin movimientos registrados."])
-  );
+    "> Para una IA: este es mi historial de gastos e ingresos, periodo por periodo. Analiza cómo ha cambiado mi gasto,",
+    "> en qué se va mi dinero de forma repetida (categorías, comercios, gastos pequeños que suman), qué periodos me fue",
+    "> mejor o peor y por qué, y qué ajustes concretos me sugieres. Pregúntame si algo no está claro antes de suponer.",
+    "",
+    "## Periodo por periodo",
+    "",
+    "| Periodo | Entró en total (sueldo + extra) | De eso, dinero extra | Gastado | Gastos | Libre al cierre | Cómo terminó |",
+    "| --- | --- | --- | --- | --- | --- | --- |",
+    ...list.map((period) =>
+      `| ${cell(period.label)}${period.current ? " (en curso)" : ""} | ${period.closure?.income > 0 ? money(period.closure.income) : "-"} | ${money(period.review.extraIncome)} | ${money(period.review.spent)} | ${period.review.expenseCount} | ${period.closure && !period.current ? money(period.closure.freeFinal) : "-"} | ${period.current ? "En curso" : period.closure ? cell(statusLabel(period.closure.status)) : "-"} |`
+    ),
+    "",
+    "## En qué se fue, en todo el historial",
+    "",
+    ...(totals.size
+      ? ["| Categoría | Gastado | % del total | Gastos |", "| --- | --- | --- | --- |", ...[...totals.values()].sort((a, b) => b.total - a.total).map((category) => `| ${cell(category.name)} | ${money(category.total)} | ${pct(spent > 0 ? category.total / spent : 0)} | ${category.count} |`)]
+      : ["Sin gastos registrados."]),
+    "",
+    "## Comercios donde más gasté, en todo el historial",
+    "",
+    ...(stores.size
+      ? ["| Comercio | Total | Veces |", "| --- | --- | --- |", ...[...stores.values()].sort((a, b) => b.total - a.total).slice(0, 15).map((store) => `| ${cell(store.name)} | ${money(store.total)} | ${store.count} |`)]
+      : ["Sin comercios registrados."])
+  ];
+  list.slice().reverse().forEach((period) => {
+    const { review } = period;
+    lines.push(
+      "",
+      `## Periodo ${period.label}${period.current ? " (en curso)" : ""}`,
+      "",
+      `Gastado: ${money(review.spent)} en ${review.expenseCount} ${review.expenseCount === 1 ? "gasto" : "gastos"}. Dinero extra: ${money(review.extraIncome)}. Con tarjeta de crédito: ${money(review.paidWith.credit)}; pagos a la tarjeta: ${money(review.credit.payments)}.`,
+      "",
+      ...(review.categories.length
+        ? ["| Categoría | Gastado | % del periodo |", "| --- | --- | --- |", ...review.categories.map((category) => `| ${cell(category.name)} | ${money(category.total)} | ${pct(category.share)} |`), ""]
+        : []),
+      ...movementTable(period.movements, locationLabel)
+    );
+  });
   return `${lines.join("\n").replace(/\n{3,}/g, "\n\n").trim()}\n`;
 }

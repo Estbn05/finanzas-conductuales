@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { periodExportMarkdown, periodReview } from "../period-review.js";
+import { periodExportMarkdown, periodHistoryMarkdown, periodReview } from "../period-review.js";
 
 const october = { start: "2026-10-01", end: "2026-11-01" };
 const september = { start: "2026-09-01", end: "2026-10-01" };
@@ -93,4 +93,31 @@ test("the period review works where Object.hasOwn does not exist (older Android 
   } finally {
     Object.hasOwn = original;
   }
+});
+
+test("the history document has every period with records, a comparison table, and each period's movements", () => {
+  const reviewOf = (window, previous) => periodReview({ transactions, extras: [], creditPayments: [], window, previous, categoryName: (id) => names[id] });
+  const august = { start: "2026-08-01", end: "2026-09-01" };
+  const july = { start: "2026-07-01", end: "2026-08-01" };
+  const movementsOf = (window) =>
+    transactions
+      .filter((item) => item.date >= window.start && item.date < window.end)
+      .map((item) => ({ kind: "expense", date: item.date, amount: item.amount, detail: item.merchant, category: names[item.category] || "Sin categoría", source: item.source }));
+  const markdown = periodHistoryMarkdown(
+    [
+      { label: "1 de ago - 31 de ago", review: reviewOf(august, july), movements: [], current: false, closure: null },
+      { label: "1 de sep - 30 de sep", review: reviewOf(september, august), movements: movementsOf(september), current: false, closure: { income: 1_500_000, freeFinal: 20_000, status: "tight" } },
+      { label: "1 de oct - 31 de oct", review: reviewOf(october, september), movements: movementsOf(october), current: true, closure: null }
+    ],
+    { generatedOn: "2026-10-29", cadenceLabel: "Mensual", locationLabel: (value) => value, statusLabel: (value) => ({ tight: "Ajustado" })[value] }
+  );
+  assert.match(markdown, /^# Mis finanzas: historial completo/);
+  assert.match(markdown, /2 periodos \(mensual\), del 1 de sep al 31 de oct\./, "a period with no records is left out");
+  assert.match(markdown, /\| 1 de sep - 30 de sep \| \$1\.500\.000 \| \$0 \| \$400\.000 \| 1 \| \$20\.000 \| Ajustado \|/);
+  assert.match(markdown, /\| 1 de oct - 31 de oct \(en curso\) \| - \| \$0 \| \$200\.000 \| 4 \| - \| En curso \|/);
+  assert.match(markdown, /\| Mercado \| \$500\.000 \| 83% \| 2 \|/, "categories add up over the whole history");
+  assert.match(markdown, /\| D1 \| \$500\.000 \| 2 \|/);
+  const sections = markdown.split("\n").filter((line) => /^## Periodo [0-9]/.test(line));
+  assert.deepEqual(sections, ["## Periodo 1 de oct - 31 de oct (en curso)", "## Periodo 1 de sep - 30 de sep"], "newest first");
+  assert.match(markdown, /\| 2026-09-01 \| Gasto \| D1 \| Mercado \| account \| -\$400\.000 \|/);
 });

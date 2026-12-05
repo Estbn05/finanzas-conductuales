@@ -21,7 +21,7 @@ import {
   resolvePeriodIncome,
   settlePeriodIncomeAtOnboarding,
   spendByCategory as getSpendByCategory
-} from "./finance-core.js?v=1.1.135";
+} from "./finance-core.js?v=1.1.141";
 import {
   SMALL_EXPENSE_THRESHOLD,
   activityStreak,
@@ -39,12 +39,12 @@ import {
   periodMovements,
   smallExpenses,
   weekdayPattern
-} from "./movements.js?v=1.1.135";
-import { isStale, looksLikeEarlyPay, looksLikePay, readSuggestions, unreadableNotifications } from "./bank-notifications.js?v=1.1.135";
-import { categoryIntent, suggestCategory } from "./categorize.js?v=1.1.135";
-import { bankBoxKey, matchPockets, missingCandidates, readPocketsFromScreens, reconcileRows, reconcileStatus, reconcileSummary } from "./reconcile.js?v=1.1.135";
-import { periodExportMarkdown, periodReview } from "./period-review.js?v=1.1.135";
-import { duePlans, normalizeRepeat, plannedTotal, registerOccurrence, skipOccurrence, undoOccurrence } from "./planned.js?v=1.1.135";
+} from "./movements.js?v=1.1.141";
+import { isStale, looksLikeEarlyPay, looksLikePay, readSuggestions, unreadableNotifications } from "./bank-notifications.js?v=1.1.141";
+import { categoryIntent, suggestCategory } from "./categorize.js?v=1.1.141";
+import { bankBoxKey, matchPockets, missingCandidates, readPocketsFromScreens, reconcileRows, reconcileStatus, reconcileSummary } from "./reconcile.js?v=1.1.141";
+import { periodExportMarkdown, periodHistoryMarkdown, periodReview } from "./period-review.js?v=1.1.141";
+import { duePlans, normalizeRepeat, plannedTotal, registerOccurrence, skipOccurrence, undoOccurrence } from "./planned.js?v=1.1.141";
 import {
   DEFAULT_MERCHANT,
   DEFAULT_REMINDER_TIME,
@@ -93,7 +93,7 @@ import {
   remoteChangedSinceLastSync,
   CREDIT_PAYMENTS_LIMIT,
   uid
-} from "./state-model.js?v=1.1.135";
+} from "./state-model.js?v=1.1.141";
 import {
   clearStoredCloudSession,
   deleteCloudAccount,
@@ -110,8 +110,8 @@ import {
   signInToCloud,
   signOutFromCloud,
   signUpToCloud
-} from "./sync-client.js?v=1.1.135";
-import { createMetrics } from "./metrics.js?v=1.1.135";
+} from "./sync-client.js?v=1.1.141";
+import { createMetrics } from "./metrics.js?v=1.1.141";
 
 const STORAGE_KEY = "finanzas-conductuales:v1";
 const SUPPORT_EMAIL = "yefry.avila.zuluaga@gmail.com";
@@ -317,6 +317,9 @@ let planSheet = "";
 let pendingJobRemovalId = "";
 // The category open in "Editar categoría" (planSheet "edit-job").
 let editingJobId = "";
+// Opened from "Cuadrar con tu banco": the pocket's difference, ready to add or take out
+// ({ mode: "add" | "remove", amount }), or null.
+let editJobPrefill = null;
 // "Registrar pago" of the card opened from a bank notification: its amount and date.
 let creditDraft = null;
 // The free money Inicio showed last, so a new amount counts up or down from it.
@@ -3169,7 +3172,7 @@ function reconcileStatusText(row) {
     return kind === "more" ? `Tienes ${amount} más de lo que debes en la tarjeta.` : `Te faltan ${amount} para cubrir lo que debes en la tarjeta.`;
   }
   return kind === "more"
-    ? `Tu banco tiene ${amount} más. Si es plata para esto, súbela en la categoría (Editar).`
+    ? `Tu banco tiene ${amount} más. Si es plata para esto, súbela en la categoría.`
     : `Tu banco tiene ${amount} menos. ¿Te faltó anotar un gasto, o lo pagaste desde otra cajita?`;
 }
 
@@ -3272,6 +3275,7 @@ function renderReconcileRow(row) {
         <input type="text" data-money-input="true" inputmode="numeric" placeholder="Escribe el saldo" value="${escapeAttr(row.key in reconcileDrafts ? reconcileDrafts[row.key] : row.check ? row.check.amount : "")}" data-reconcile-key="${escapeAttr(row.key)}" data-reconcile-expected="${escapeAttr(row.expected)}" data-reconcile-label="${escapeAttr(row.label)}" aria-label="Cuánto dice tu banco en ${escapeAttr(row.label)}">
       </label>
       <p class="reconcile-status">${kind === "unchecked" ? "" : `<span aria-hidden="true">${kind === "match" || kind === "interest" ? "✓" : "!"}</span> `}${reconcileStatusText(row)}</p>
+      ${renderReconcileEdit(row)}
       <div class="reconcile-foot">
         ${row.check?.at ? `<small>${checkedAgoLabel(row.check.at)}</small>` : "<small></small>"}
         ${
@@ -3282,6 +3286,29 @@ function renderReconcileRow(row) {
       </div>
     </article>
   `;
+}
+
+// A pocket that does not add up: straight to Editar categoría, to raise (or lower) what
+// it holds. A pocket shared by several categories gets one button for each.
+function renderReconcileEdit(row) {
+  if ((row.status.kind !== "more" && row.status.kind !== "less") || !row.members.length) {
+    return "";
+  }
+  const many = row.members.length > 1;
+  // With one category in the pocket, the difference is all hers: it comes filled in. More
+  // in the bank is added; less is taken out, as far as it can be (not what was spent).
+  let prefill = "";
+  if (!many) {
+    const job = state.budgetJobs.find((item) => item.id === row.members[0].id);
+    const difference = Math.abs(Math.round(row.status.difference));
+    const amount = row.status.kind === "more" ? difference : job ? Math.min(difference, fundStanding(job).releasable) : 0;
+    if (amount > 0) {
+      prefill = ` data-fund-mode="${row.status.kind === "more" ? "add" : "remove"}" data-fund-amount="${amount}"`;
+    }
+  }
+  return `<div class="reconcile-edit">${row.members
+    .map((member) => `<button class="btn ghost" type="button" data-action="open-edit-job" data-id="${escapeAttr(member.id)}"${prefill}>${many ? `Editar ${escapeHtml(member.name)}` : "Editar categoría"}</button>`)
+    .join("")}</div>`;
 }
 
 // While typing, the row's message follows the number without re-rendering; the number is
@@ -3587,10 +3614,11 @@ function renderPeriodExportCard(review) {
           <h2>Exporta tu periodo</h2>
         </div>
       </div>
-      <p>Un documento con tus ${review.expenseCount} gastos, ${review.incomeCount} ingresos, la tarjeta y tu plan, listo para guardarlo o pegarlo en un chat de IA y pedirle que lo analice. No incluye tu nombre ni tu correo.</p>
+      <p>Un documento con tus ${review.expenseCount} gastos, ${review.incomeCount} ingresos, la tarjeta y tu plan, listo para guardarlo o subirlo a un chat de IA y pedirle que lo analice. El historial completo trae todos tus periodos. Se guardan en Documentos del teléfono. No incluyen tu nombre ni tu correo.</p>
       <div class="period-report-actions">
-        <button class="btn primary" type="button" data-action="share-period-export">Compartir documento</button>
-        <button class="btn secondary" type="button" data-action="open-period-report">Ver y copiar</button>
+        <button class="btn primary" type="button" data-action="save-history-export">Descargar historial completo</button>
+        <button class="btn secondary" type="button" data-action="save-period-export">Descargar este periodo</button>
+        <button class="btn ghost" type="button" data-action="open-period-report">Ver, copiar o compartir</button>
       </div>
     </article>
   `;
@@ -4085,6 +4113,7 @@ function renderEditJobSheet() {
   }
   const isFundOnly = job.cadence === "once";
   const standing = fundStanding(job);
+  const prefill = editJobPrefill;
   const cadences = EDITABLE_CADENCES.some((option) => option.value === job.cadence)
     ? EDITABLE_CADENCES
     : [...EDITABLE_CADENCES, { value: job.cadence, label: capitalize(cadenceLabel(job.cadence)) }];
@@ -4104,22 +4133,8 @@ function renderEditJobSheet() {
           </label>
           ${
             isFundOnly
-              ? `<div class="sheet-field fund-change-field" data-fund-total="${escapeAttr(standing.fund.total)}">
-                  <span class="sheet-label">Apartado ahora: ${formatMoney(standing.fund.total)}</span>
-                  ${renderChoicePills("fundMode", [
-                    { value: "add", label: "Agregar" },
-                    { value: "remove", label: "Quitar" }
-                  ], "add")}
-                  <label>
-                    ¿Cuánto?
-                    <input name="fundDelta" type="number" min="0" step="1000" inputmode="numeric" placeholder="$0">
-                  </label>
-                  <p class="fund-change-preview" data-fund-preview aria-live="polite"></p>
-                  <p class="setaside-note">Agregar sale de lo libre (tienes ${formatMoney(budgetSummary().freeRemaining)}). Quitar vuelve a lo libre${
-                    standing.releasable < standing.fund.total ? `, hasta ${formatMoney(standing.releasable)}, porque el resto ya lo usaste` : ""
-                  }.</p>
-                </div>`
-              : `<label>
+              ? renderFundChangeField(standing, prefill, "Apartado ahora")
+              : `${prefill ? renderFundChangeField(standing, prefill, "Extra apartado este periodo") : ""}<label>
                   Monto
                   <input name="amount" type="number" min="1000" step="1000" inputmode="numeric" value="${escapeAttr(job.amount)}" required>
                 </label>
@@ -4181,6 +4196,27 @@ function renderBankBoxField(job) {
       <p class="setaside-note">Si la guardas junto con otra, elige esa. Para juntar varias en una cajita nueva, elige "Otra…" y escribe su nombre: no necesitas crear una categoría para eso. En "Cuadrar con tu banco" se suman.</p>
     </div>
   `;
+}
+
+// Add to or take out of what a category has set aside. A category with a fixed amount per
+// period shows it only when opened from "Cuadrar con tu banco", for the pocket's difference.
+function renderFundChangeField(standing, prefill, label) {
+  return `<div class="sheet-field fund-change-field" data-fund-total="${escapeAttr(standing.fund.total)}">
+      <span class="sheet-label">${label}: ${formatMoney(standing.fund.total)}</span>
+      ${prefill ? `<p class="setaside-note">Es la diferencia con tu banco. Revísala antes de guardar.</p>` : ""}
+      ${renderChoicePills("fundMode", [
+        { value: "add", label: "Agregar" },
+        { value: "remove", label: "Quitar" }
+      ], prefill?.mode || "add")}
+      <label>
+        ¿Cuánto?
+        <input name="fundDelta" type="number" min="0" step="1" inputmode="numeric" placeholder="$0" value="${prefill ? escapeAttr(prefill.amount) : ""}">
+      </label>
+      <p class="fund-change-preview" data-fund-preview aria-live="polite"></p>
+      <p class="setaside-note">Agregar sale de lo libre (tienes ${formatMoney(budgetSummary().freeRemaining)}). Quitar vuelve a lo libre${
+        standing.releasable < standing.fund.total ? `, hasta ${formatMoney(standing.releasable)}, porque el resto ya lo usaste` : ""
+      }.</p>
+    </div>`;
 }
 
 // "Quedará en $626.000" while typing how much to add or take out of a fund.
@@ -4270,6 +4306,21 @@ function handleEditJobSubmit(event) {
       return;
     }
     Object.assign(changes, { amount, cadence });
+    // The pocket's difference, when opened from "Cuadrar con tu banco".
+    const delta = numberFrom(data.get("fundDelta"));
+    if (delta > 0) {
+      const standing = fundStanding(job);
+      fundChange = data.get("fundMode") === "remove" ? -Math.min(delta, standing.releasable) : delta;
+      if (data.get("fundMode") === "remove" && standing.releasable <= 0) {
+        failCategoryForm(`${job.name} no tiene plata extra apartada para quitar.`);
+        return;
+      }
+      const error = fundChange > 0 ? categoryReserveError({ name, amount: fundChange, createsCategory: false }) : "";
+      if (error) {
+        failCategoryForm(error);
+        return;
+      }
+    }
   }
   const now = new Date().toISOString();
   if (fundChange > 0) {
@@ -4280,9 +4331,14 @@ function handleEditJobSubmit(event) {
   Object.assign(job, changes, { updated_at: now });
   planSheet = "";
   editingJobId = "";
+  editJobPrefill = null;
   const spent = spendByCategory()[job.id] || 0;
   state.lastAlert =
-    after === before
+    job.cadence !== "once" && fundChange !== 0 && after === before
+      ? fundChange > 0
+        ? `Apartaste ${formatMoney(fundChange)} más en ${job.name} este periodo.`
+        : `${formatMoney(-fundChange)} de ${job.name} volvieron a lo libre.`
+      : after === before
       ? `Listo, guardé ${job.name}.`
       : job.cadence === "once"
         ? `${job.name} ahora tiene ${formatMoney(after)} apartados (antes ${formatMoney(before)}). ${fundChange > 0 ? `Apartaste ${formatMoney(fundChange)} más.` : `${formatMoney(-fundChange)} volvieron a lo libre.`}`
@@ -7018,6 +7074,8 @@ function handleAction(event) {
     "close-period-report",
     "copy-period-report",
     "share-period-export",
+    "save-period-export",
+    "save-history-export",
     "review-uncategorized",
     "export-movements-csv",
     "open-diagnosis",
@@ -7150,6 +7208,8 @@ function handleAction(event) {
     },
     "open-edit-job": () => {
       editingJobId = id;
+      const { fundMode, fundAmount } = event.currentTarget.dataset;
+      editJobPrefill = Number(fundAmount) > 0 ? { mode: fundMode === "remove" ? "remove" : "add", amount: Number(fundAmount) } : null;
       planSheet = "edit-job";
     },
     "request-remove-job": () => {
@@ -7222,6 +7282,11 @@ function handleAction(event) {
     },
     "copy-period-report": copyPeriodReport,
     "share-period-export": sharePeriodExport,
+    "save-period-export": () => {
+      const summary = budgetSummary();
+      saveFile(`mi-periodo-${summary.window.start}.md`, currentPeriodReportText(), "text/markdown");
+    },
+    "save-history-export": () => saveFile(`mi-historial-${todayKey()}.md`, historyReportText(), "text/markdown"),
     "register-interest": () => registerBankInterest(id),
     "read-bank-screens": () => readBankScreens(),
     "review-uncategorized": () => {
@@ -8697,18 +8762,7 @@ function currentPeriodReportText() {
     : summary.incomeApplied
       ? Number(status?.amount || 0) > 0 ? `recibido: ${formatMoney(status.amount)}` : "recibido, anotado como dinero extra"
       : "todavía no llega";
-  const movements = movementsForSummary(summary).map((movement) =>
-    movement.kind === "income"
-      ? { kind: "income", date: movement.date, amount: movement.amount, detail: movement.extra.source, location: movement.extra.location }
-      : {
-          kind: "expense",
-          date: movement.date,
-          amount: movement.amount,
-          detail: [movement.transaction.merchant, movement.transaction.description].filter(Boolean).join(" - "),
-          category: !movement.transaction.labeled || !movement.transaction.category || movement.transaction.category === FREE_CATEGORY_ID ? "Sin categoría" : categoryName(movement.transaction.category),
-          source: movement.transaction.source
-        }
-  );
+  const movements = exportMovements(summary.window);
   return periodExportMarkdown(currentPeriodReview(summary), {
     generatedOn: todayKey(),
     periodLabel: periodLabel(summary.window),
@@ -8725,6 +8779,83 @@ function currentPeriodReportText() {
     movements,
     locationLabel
   });
+}
+
+// A period's movements as the exported documents list them.
+function exportMovements(window) {
+  return periodMovements(state.transactions, state.budgetExtras, window).map((movement) =>
+    movement.kind === "income"
+      ? { kind: "income", date: movement.date, amount: movement.amount, detail: movement.extra.source, location: movement.extra.location }
+      : {
+          kind: "expense",
+          date: movement.date,
+          amount: movement.amount,
+          detail: [movement.transaction.merchant, movement.transaction.description].filter(Boolean).join(" - "),
+          category: !movement.transaction.labeled || !movement.transaction.category || movement.transaction.category === FREE_CATEGORY_ID ? "Sin categoría" : categoryName(movement.transaction.category),
+          source: movement.transaction.source
+        }
+  );
+}
+
+// Every pay period from the first record to today, oldest first, as one document.
+function historyReportText() {
+  const summary = budgetSummary();
+  const dates = [...(state.transactions || []), ...(state.budgetExtras || []), ...(state.creditPayments || [])]
+    .map((item) => String(item.date || "").slice(0, 10))
+    .filter(Boolean);
+  const first = dates.reduce((min, date) => (date < min ? date : min), summary.window.start);
+  const periods = [];
+  let window = summary.window;
+  // At most 10 years of weekly periods: a safety stop, not a real limit.
+  for (let index = 0; index < 520 && window.end > first; index += 1) {
+    const previous = getBudgetWindow(state.profile, previousDay(window.start));
+    periods.unshift({
+      label: periodLabel(window),
+      current: index === 0,
+      closure: periodClosureForWindow(window) || null,
+      review: periodReview({
+        transactions: state.transactions,
+        extras: state.budgetExtras,
+        creditPayments: state.creditPayments,
+        window,
+        previous,
+        categoryName
+      }),
+      movements: exportMovements(window)
+    });
+    if (previous.start >= window.start) break;
+    window = previous;
+  }
+  return periodHistoryMarkdown(periods, {
+    generatedOn: todayKey(),
+    cadenceLabel: capitalize(summary.cadenceLabel || ""),
+    locationLabel,
+    statusLabel: periodStatusLabel
+  });
+}
+
+// Keeps a file on the phone (Documentos/Finanzas Conductuales), where the user can find it
+// and attach it to an AI chat later. The share sheet alone did not let them keep it.
+// Where Documents cannot be written (Android 10 and older without the storage permission,
+// or the web), it falls back to sharing or a browser download.
+async function saveFile(filename, content, mimeType) {
+  const filesystem = nativeFilesystem();
+  if (filesystem) {
+    try {
+      await filesystem.writeFile({
+        path: `Finanzas Conductuales/${filename}`,
+        data: content,
+        directory: "DOCUMENTS",
+        encoding: "utf8",
+        recursive: true
+      });
+      showNoticeSnackbar(`Guardado en Documentos › Finanzas Conductuales › ${filename}`, { duration: 6000, renderNow: false });
+      return;
+    } catch {
+      // Falls through to sharing it.
+    }
+  }
+  exportFile(filename, content, mimeType, "Documento listo.");
 }
 
 function sharePeriodExport() {

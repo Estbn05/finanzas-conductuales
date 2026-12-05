@@ -2021,7 +2021,7 @@ p {
   font-size: 0.75rem;
 }
 
-.sheet-form input:not([type="range"]),
+.sheet-form input:not([type="range"]):not([type="checkbox"]),
 .sheet-form select {
   width: 100%;
   min-height: 44px;
@@ -3307,7 +3307,7 @@ input[type="range"] {
 }
 
 .history-sort select,
-.sheet-form input:not([type="range"]),
+.sheet-form input:not([type="range"]):not([type="checkbox"]),
 .sheet-form select,
 .calendar-reminder-form input:not([type="checkbox"]),
 .financial-event-form input,
@@ -3931,7 +3931,7 @@ button:disabled {
 input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]):not([type="button"]):not([type="submit"]):not([type="reset"]),
 select,
 textarea,
-.sheet-form input:not([type="range"]),
+.sheet-form input:not([type="range"]):not([type="checkbox"]),
 .sheet-form select,
 .history-sort select,
 .quick-expense-form input[type="text"],
@@ -5224,7 +5224,7 @@ textarea,
 .quick-expense-form input[type="number"],
 .quick-expense-form input[type="date"],
 .quick-expense-form input[data-money-input="true"],
-.sheet-form input:not([type="range"]),
+.sheet-form input:not([type="range"]):not([type="checkbox"]),
 .sheet-form select,
 .financial-event-form input,
 .financial-event-form select,
@@ -5632,7 +5632,7 @@ html[data-theme="dark"] .quick-expense-form input[type="text"],
 html[data-theme="dark"] .quick-expense-form input[type="number"],
 html[data-theme="dark"] .quick-expense-form input[type="date"],
 html[data-theme="dark"] .quick-expense-form input[data-money-input="true"],
-html[data-theme="dark"] .sheet-form input:not([type="range"]),
+html[data-theme="dark"] .sheet-form input:not([type="range"]):not([type="checkbox"]),
 html[data-theme="dark"] .sheet-form select,
 html[data-theme="dark"] .financial-event-form input,
 html[data-theme="dark"] .financial-event-form select,
@@ -8897,6 +8897,17 @@ html[data-theme="dark"] .money-math > * + * {
   justify-content: space-between;
   align-items: center;
   gap: 10px;
+}
+
+.reconcile-edit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.reconcile-edit .btn {
+  flex: 1 1 auto;
+  min-height: 44px;
 }
 
 .reconcile-foot:has(> small:only-child:empty) {

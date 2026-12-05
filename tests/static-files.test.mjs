@@ -178,3 +178,10 @@ test("styles keep touch targets, disabled buttons and long amounts usable", asyn
     assert.ok(rule.includes("overflow-wrap: anywhere") && rule.includes("min-width: 0"), selector);
   }
 });
+
+// Form-field styling (full width, 44px tall, padded box) must not reach a checkbox: inside
+// a sheet it pushed "Este es mi sueldo de ahora en adelante" out of line with its box.
+test("sheet form field styles leave checkboxes alone", async () => {
+  const css = await readFile(new URL("../styles.css", import.meta.url), "utf8");
+  assert.equal((css.match(/\.sheet-form input:not\(\[type="range"\]\)(?!:not\(\[type="checkbox"\]\))/g) || []).length, 0);
+});

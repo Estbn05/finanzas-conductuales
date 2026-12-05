@@ -324,3 +324,43 @@ test("amounts in the Mexican format read the same as the Colombian one", () => {
   assert.equal(parseAmount("por $1.234,56"), 1_235);
   assert.equal(parseAmount("el 12,10,2026"), 0, "not a valid grouping");
 });
+
+// Real Nu, December 2026: a promotion that names an amount and "compran", and a payment
+// request MercadoPago sent before the payment itself was approved.
+const D1_PROMO = ["¿Quieres ganar con D1 y Nu?", "Puedes ganar Bonos Remerca de hasta $1.000.000 si eres de quienes más compran en D1."];
+const PAY_REQUEST = ["Tienes un pago por $363.891,00 de MERCADOPAGO COLOMBIA LTDA", "Completa tu pago de forma fácil y segura en tu app Nu."];
+const PAY_APPROVED = ["Pago aprobado por $363.891,00", "Pagaste en MERCADOPAGO COLOMBIA LTDA con tu cuenta de ahorros. Si tienes dudas contáctanos vía chat."];
+
+test("real Nu: a promotion with a prize amount and a payment still to approve are never offered", () => {
+  assert.equal(suggestionFromNotification(notification(...D1_PROMO)), null, "promo");
+  assert.equal(suggestionFromNotification(notification(...PAY_REQUEST)), null, "request");
+  const paid = suggestionFromNotification(notification(...PAY_APPROVED));
+  assert.equal(paid.kind, "expense");
+  assert.equal(paid.amount, 363_891);
+  assert.equal(paid.merchant, "Mercadopago Colombia Ltda");
+  assert.equal(paid.source, "account");
+  const abono = suggestionFromNotification(notification("Abonaste a tu tarjeta", "Recibimos tu pago por $50.000,00."));
+  assert.equal(abono?.kind, "card-payment", "'abono' is not 'bono'");
+});
+
+// The Android listener posts "¿Lo registras?" in the shade on its own (the app may be
+// closed), with its own patterns in BankSuggestionNotifier.java. Read them from the source
+// so the shade stays quiet for the same notices the app ignores.
+test("the shade's '¿Lo registras?' (Java) stays quiet for the promo and the payment request", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const java = await readFile(new URL("../android/app/src/main/java/com/estbn05/finanzasconductuales/BankSuggestionNotifier.java", import.meta.url), "utf8");
+  const pattern = (name) => {
+    const from = java.indexOf("\"", java.indexOf(`${name} = Pattern.compile(`)) + 1;
+    const literal = java.slice(from, java.indexOf("\");", from));
+    return new RegExp(literal.split("\\\\").join("\\"));
+  };
+  const [amount, movement, notMovement] = ["AMOUNT", "MOVEMENT", "NOT_A_MOVEMENT"].map(pattern);
+  const looksLikeMovement = ([title, text]) => {
+    const words = `${title} ${text}`.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+    return amount.test(words) && movement.test(words) && !notMovement.test(words);
+  };
+  assert.equal(looksLikeMovement(D1_PROMO), false, "promo");
+  assert.equal(looksLikeMovement(PAY_REQUEST), false, "request");
+  assert.equal(looksLikeMovement(PAY_APPROVED), true, "the approved payment still asks");
+  assert.equal(looksLikeMovement(["Abonaste a tu tarjeta", "Recibimos tu pago por $50.000,00."]), true, "'abono' is not 'bono'");
+});

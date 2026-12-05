@@ -36,7 +36,7 @@ final class BankSuggestionNotifier {
     // Same reading as bank-notifications.js.
     private static final Pattern OUTGOING = Pattern.compile("\\b(compra(ste)?|pag(o|aste|ado)|retir(o|aste)|transferiste|enviaste|debito|cargo)\\b");
     private static final Pattern NOT_OUTGOING = Pattern.compile("pagaste tu tarjeta|recibimos tu pago|pago (a|de) tu tarjeta|abonaste a tu tarjeta|reembolso|devolucion|devolvimos|reversion|reversamos|recibiste|te (llego|envio|enviaron|transfirieron|pagaron|consignaron)");
-    private static final Pattern NOT_A_MOVEMENT = Pattern.compile("codigo|clave|rechaz|declin|oferta|promo|cuota de manejo|no pudimos|fallid|faltan fondos|fondos insuficientes|saldo insuficiente|vuelve a intentar|intenta de nuevo|intentar de nuevo");
+    private static final Pattern NOT_A_MOVEMENT = Pattern.compile("codigo|clave|rechaz|declin|oferta|promo|cuota de manejo|no pudimos|fallid|faltan fondos|fondos insuficientes|saldo insuficiente|vuelve a intentar|intenta de nuevo|intentar de nuevo|puedes ganar|quieres ganar|\\bbonos?\\b|sorteo|premio|completa tu pago|tienes un pago (por|pendiente)");
 
     private BankSuggestionNotifier() {}
 

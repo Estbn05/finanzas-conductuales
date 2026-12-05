@@ -27,6 +27,11 @@
 //   no money  title "Faltan fondos para pagar en GOOGLE *Spotify Music"
 //             text  "Saca dinero de tus Cajitas o deposita en tu cuenta y vuelve a intentar el pago por $24.500,00."
 //             (declined: nothing left the account)
+//   request   title "Tienes un pago por $363.891,00 de MERCADOPAGO COLOMBIA LTDA"
+//             text  "Completa tu pago de forma fácil y segura en tu app Nu."
+//             (a payment still to approve: only the "Pago aprobado" that follows is the expense)
+//   promo     title "¿Quieres ganar con D1 y Nu?"
+//             text  "Puedes ganar Bonos Remerca de hasta $1.000.000 si eres de quienes más compran en D1."
 // Other kinds (credit card) are still read with the usual Colombian
 // banking wording until real samples confirm them. On a debug build, what the listener
 // kept can be read with: adb shell run-as com.estbn05.finanzasconductuales cat
@@ -40,7 +45,7 @@ const INCOMING = /\b(recibiste|te (llego|envio|enviaron|transfirieron|pagaron|co
 // Paying the credit card. Read before OUTGOING, which "pago"/"pagaste" would match.
 const CARD_PAYMENT = /\b(pagaste tu tarjeta|recibimos tu pago|pago (a|de) tu tarjeta|abonaste a tu tarjeta)\b/;
 const REFUND = /\b(reembolso|devolucion|devolvimos|reversion|reversamos)\b/;
-const NOT_A_MOVEMENT = /\b(rechazad[ao]|declinad[ao]|fallid[ao]|no (pudimos|fue posible|se pudo)|faltan fondos|fondos insuficientes|saldo insuficiente|vuelve a intentar|intenta(r)? de nuevo|codigo|clave|oferta|promo)/;
+const NOT_A_MOVEMENT = /\b(rechazad[ao]|declinad[ao]|fallid[ao]|no (pudimos|fue posible|se pudo)|faltan fondos|fondos insuficientes|saldo insuficiente|vuelve a intentar|intenta(r)? de nuevo|codigo|clave|oferta|promo|puedes ganar|quieres ganar|bonos?\b|sorteo|premio|completa tu pago|tienes un pago (por|pendiente))/;
 
 function plain(text) {
   return String(text || "")
