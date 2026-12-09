@@ -21,7 +21,7 @@ import {
   resolvePeriodIncome,
   settlePeriodIncomeAtOnboarding,
   spendByCategory as getSpendByCategory
-} from "./finance-core.js?v=1.1.141";
+} from "./finance-core.js?v=1.1.143";
 import {
   SMALL_EXPENSE_THRESHOLD,
   activityStreak,
@@ -39,12 +39,13 @@ import {
   periodMovements,
   smallExpenses,
   weekdayPattern
-} from "./movements.js?v=1.1.141";
-import { isStale, looksLikeEarlyPay, looksLikePay, readSuggestions, unreadableNotifications } from "./bank-notifications.js?v=1.1.141";
-import { categoryIntent, suggestCategory } from "./categorize.js?v=1.1.141";
-import { bankBoxKey, matchPockets, missingCandidates, readPocketsFromScreens, reconcileRows, reconcileStatus, reconcileSummary } from "./reconcile.js?v=1.1.141";
-import { periodExportMarkdown, periodHistoryMarkdown, periodReview } from "./period-review.js?v=1.1.141";
-import { duePlans, normalizeRepeat, plannedTotal, registerOccurrence, skipOccurrence, undoOccurrence } from "./planned.js?v=1.1.141";
+} from "./movements.js?v=1.1.143";
+import { isStale, looksLikeEarlyPay, looksLikePay, readSuggestions, unreadableNotifications } from "./bank-notifications.js?v=1.1.143";
+import { categoryIntent, suggestCategory } from "./categorize.js?v=1.1.143";
+import { bankBoxKey, matchPockets, missingCandidates, readPocketsFromScreens, reconcileRows, reconcileStatus, reconcileSummary } from "./reconcile.js?v=1.1.143";
+import { periodExportMarkdown, periodHistoryMarkdown, periodReview } from "./period-review.js?v=1.1.143";
+import { bestVoiceEntry } from "./voice-expense.js?v=1.1.143";
+import { duePlans, normalizeRepeat, plannedTotal, registerOccurrence, skipOccurrence, undoOccurrence } from "./planned.js?v=1.1.143";
 import {
   DEFAULT_MERCHANT,
   DEFAULT_REMINDER_TIME,
@@ -93,7 +94,7 @@ import {
   remoteChangedSinceLastSync,
   CREDIT_PAYMENTS_LIMIT,
   uid
-} from "./state-model.js?v=1.1.141";
+} from "./state-model.js?v=1.1.143";
 import {
   clearStoredCloudSession,
   deleteCloudAccount,
@@ -110,8 +111,8 @@ import {
   signInToCloud,
   signOutFromCloud,
   signUpToCloud
-} from "./sync-client.js?v=1.1.141";
-import { createMetrics } from "./metrics.js?v=1.1.141";
+} from "./sync-client.js?v=1.1.143";
+import { createMetrics } from "./metrics.js?v=1.1.143";
 
 const STORAGE_KEY = "finanzas-conductuales:v1";
 const SUPPORT_EMAIL = "yefry.avila.zuluaga@gmail.com";
@@ -404,6 +405,9 @@ let bankStatus = { available: false, enabled: false, permission: false, connecte
 let bankUnreadable = [];
 // Money a bank notification said arrived, prefilling the "Dinero extra" sheet.
 let extraDraft = null;
+// Registro por voz: "crea una cajita…" fills Apartar dinero, and "…cada mes" the recurring form.
+let setAsideDraft = null;
+let categoryDraft = null;
 // The pay a bank notification seems to be, prefilling "¿Cuánto te llegó?".
 let payDraft = null;
 // Anonymous usage statistics (metrics.js): event names and small flags, never money or
@@ -1742,6 +1746,7 @@ function renderIcon(name) {
     car: '<path d="M4 16V11.5L6 7h12l2 4.5V16"/><path d="M4 16h16v2.5a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1V17H7v1.5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1Z"/><circle cx="7.5" cy="16" r="1.3" fill="currentColor" stroke="none"/><circle cx="16.5" cy="16" r="1.3" fill="currentColor" stroke="none"/>',
     tag: '<path d="M11.5 3.5H5A1.5 1.5 0 0 0 3.5 5v6.5a1.5 1.5 0 0 0 .44 1.06l9 9a1.5 1.5 0 0 0 2.12 0l6.5-6.5a1.5 1.5 0 0 0 0-2.12l-9-9a1.5 1.5 0 0 0-1.06-.44Z"/><circle cx="8" cy="8" r="1.4" fill="currentColor" stroke="none"/>',
     target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.75"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/>',
+    mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/>',
     user: '<circle cx="12" cy="8.5" r="3.75"/><path d="M4.5 20c0-3.9 3.36-6.5 7.5-6.5s7.5 2.6 7.5 6.5"/>',
     trend: '<path d="M4 16.5 9.5 11l4 4 6.5-7"/><path d="M15.5 8h4.5v4.5"/>',
     search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.8-4.8"/>',
@@ -3748,15 +3753,17 @@ function periodCloseAdjustments(summary, plan, exceededCategories, freeFinal, re
 
 function renderBudgetJobForm() {
   const summary = budgetSummary();
+  const draft = categoryDraft || {};
   return `
     <form class="sheet-form" id="budget-job-form">
+      ${draft.heard ? `<p class="data-note voice-heard">Escuché: «${escapeHtml(draft.heard)}». Revisa y confirma.</p>` : ""}
       <label>
         Nombre
-        <input name="name" type="text" placeholder="Ej. Mercado semanal" maxlength="32" required>
+        <input name="name" type="text" placeholder="Ej. Mercado semanal" maxlength="32" value="${escapeAttr(draft.name || "")}" required>
       </label>
       <label>
         Monto
-        <input name="amount" type="number" min="1000" step="1000" inputmode="numeric" placeholder="$0" required>
+        <input name="amount" type="number" min="1000" step="1000" inputmode="numeric" placeholder="$0" value="${draft.amount ? escapeAttr(draft.amount) : ""}" required>
       </label>
       <div class="sheet-field">
         <span class="sheet-label">Frecuencia</span>
@@ -3764,7 +3771,7 @@ function renderBudgetJobForm() {
           { value: "weekly", label: "Semanal" },
           { value: "biweekly", label: "Quincenal" },
           { value: "monthly", label: "Mensual" }
-        ], "monthly")}
+        ], draft.cadence || "monthly")}
       </div>
       <div class="conversion-box" data-category-conversion>
         <span>Conversión automática</span>
@@ -3865,6 +3872,7 @@ function renderCreditPaymentSheet() {
 // fund carries over until spent or released. Recurring reserves use the full form.
 function renderSetAsideSheet() {
   const summary = budgetSummary();
+  const draft = setAsideDraft || {};
   const reusable = state.budgetJobs.slice(0, 6);
   return `
     <div class="sheet-backdrop" role="presentation" data-action="close-plan-sheet">
@@ -3876,13 +3884,14 @@ function renderSetAsideSheet() {
         </div>
         <p class="setaside-note">Queda apartado hasta que lo uses o lo liberes, aunque pasen varios periodos, y deja de contar como libre. Tu cuenta y tu efectivo siguen igual: aquí no se mueve dinero de verdad.</p>
         <form class="sheet-form setaside-form" id="setaside-form">
+          ${draft.note ? `<p class="data-note voice-heard">${escapeHtml(draft.note)}</p>` : ""}
           <label>
             ¿Cuánto quieres apartar?
-            <input name="amount" type="number" min="1000" step="1000" inputmode="numeric" placeholder="$0" required>
+            <input name="amount" type="number" min="1000" step="1000" inputmode="numeric" placeholder="$0" value="${draft.amount ? escapeAttr(draft.amount) : ""}" required>
           </label>
           <label>
             ¿Para qué es?
-            <input name="name" type="text" maxlength="32" placeholder="Ej. Remedios, mercado" autocomplete="off" required>
+            <input name="name" type="text" maxlength="32" placeholder="Ej. Remedios, mercado" autocomplete="off" value="${escapeAttr(draft.name || "")}" required>
           </label>
           ${
             reusable.length
@@ -3988,6 +3997,8 @@ function renderPlanSheet() {
                  <p class="data-note quick-bank-note">De tu notificación de ${escapeHtml(draft.bank)}, ${escapeHtml(bankDateLabel(draft.date))}. Revisa y confirma.</p>`
               : ""
           }
+          ${draft.heard ? `<p class="data-note voice-heard">Escuché: «${escapeHtml(draft.heard)}». Revisa y confirma.${draft.thenSetAside !== undefined ? " Después te abro Apartar dinero para el bolsillo." : ""}</p>` : ""}
+          ${draft.thenSetAside !== undefined ? `<input name="thenSetAside" type="hidden" value="${escapeAttr(draft.thenSetAside)}">` : ""}
           <label>Origen<input name="source" type="text" maxlength="36" placeholder="Ej. Bono trabajo" value="${escapeAttr(draft.source || "")}" required></label>
           <label>Monto<input name="amount" type="number" min="1000" step="1000" inputmode="numeric" placeholder="$0" value="${draft.amount ? escapeAttr(draft.amount) : ""}" required></label>
           <input name="date" type="hidden" value="${escapeAttr(draft.date || todayKey())}">
@@ -4679,6 +4690,7 @@ function renderQuickExpensePanel() {
                  <p class="data-note quick-bank-note">De tu notificación de ${escapeHtml(draft.bank)}, ${escapeHtml(bankDateLabel(draft.date))}. Revisa y confirma.</p>`
               : ""
           }
+          ${draft.bankNotificationId || draft.calendarEventId ? "" : renderVoiceExpenseButton()}
           ${renderQuickExpenseRepeats(repeats)}
           <label class="quick-amount">
             <span>Monto</span>
@@ -4845,6 +4857,200 @@ function bindQuickExpenseRepeats(form) {
       amountInput?.select?.();
     });
   });
+}
+
+// Registro por voz: "20 mil de almuerzo en Comida" fills this same form (voice-expense.js
+// reads it), and "me pagaron 200 mil" opens Dinero extra. Nothing is saved until the user
+// confirms. On Android the phone's own speech dialog listens (VoiceInputPlugin, no
+// microphone permission); on the web, the browser's speech recognition where it exists.
+function nativeVoiceInput() {
+  return window.Capacitor?.Plugins?.VoiceInput || null;
+}
+
+function webSpeechRecognition() {
+  return window.SpeechRecognition || window.webkitSpeechRecognition || null;
+}
+
+function voiceInputAvailable() {
+  return Boolean(nativeVoiceInput() || webSpeechRecognition());
+}
+
+function renderVoiceExpenseButton() {
+  if (!voiceInputAvailable()) {
+    return "";
+  }
+  // A spending category reads as a natural example; "20 mil de almuerzo en Ahorro" does not.
+  const example = state.budgetJobs.find((job) => !/ahorr|emergenc|inversi/i.test(job.name))?.name;
+  return `
+    <button class="voice-expense" type="button" data-voice-expense>
+      ${renderIcon("mic")}
+      <span><strong>Dictar</strong><small>Ej.: "20 mil de almuerzo${example ? ` en ${escapeHtml(example)}` : ""}" o "crea una cajita de 50 mil para regalos"</small></span>
+    </button>
+    <p class="data-note voice-heard" data-voice-heard role="status" hidden></p>
+  `;
+}
+
+// Every transcription the recognizer offers (the best first), or [] when cancelled.
+async function listenForSpeech() {
+  const native = nativeVoiceInput();
+  if (native) {
+    const result = await native.listen({ prompt: "Di tu gasto, o cuánto te entró" });
+    return result?.texts || [];
+  }
+  const Recognition = webSpeechRecognition();
+  return new Promise((resolve, reject) => {
+    const recognition = new Recognition();
+    const language = String(navigator.language || "");
+    recognition.lang = language.startsWith("es") ? language : "es-CO";
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 3;
+    let texts = [];
+    recognition.onresult = (event) => {
+      texts = Array.from(event.results?.[0] || [], (alternative) => alternative.transcript);
+    };
+    recognition.onerror = (event) => {
+      if (event.error === "no-speech" || event.error === "aborted") {
+        resolve([]);
+      } else {
+        reject(new Error(event.error || "speech"));
+      }
+    };
+    recognition.onend = () => resolve(texts);
+    recognition.start();
+  });
+}
+
+function bindVoiceExpense(form) {
+  const button = form.querySelector("[data-voice-expense]");
+  if (!button) {
+    return;
+  }
+  button.addEventListener("click", async () => {
+    if (button.classList.contains("is-listening")) {
+      return;
+    }
+    const label = button.querySelector("strong");
+    button.classList.add("is-listening");
+    if (label) {
+      label.textContent = "Escuchando…";
+    }
+    let texts = [];
+    let failed = false;
+    try {
+      texts = await listenForSpeech();
+    } catch {
+      failed = true;
+    }
+    button.classList.remove("is-listening");
+    if (label) {
+      label.textContent = "Dictar";
+    }
+    if (failed) {
+      showNoticeSnackbar("No pude usar el dictado por voz en este celular. Escribe el gasto abajo.");
+      return;
+    }
+    const entry = bestVoiceEntry(texts, { categories: categoryChoiceOptions() });
+    if (!entry) {
+      return;
+    }
+    trackEvent("voice_entry", { kind: entry.kind, amount: entry.amount > 0, category: Boolean(entry.category) });
+    if (entry.kind === "income") {
+      openVoiceIncome(entry);
+      return;
+    }
+    if (entry.kind === "setaside" || entry.kind === "category") {
+      openVoicePocket(entry);
+      return;
+    }
+    const liveForm = form.isConnected ? form : document.querySelector("#transaction-form");
+    if (liveForm) {
+      applyVoiceExpense(liveForm, entry);
+    }
+  });
+}
+
+function applyVoiceExpense(form, entry) {
+  const amountInput = form.elements.namedItem("amount");
+  const descriptionInput = form.elements.namedItem("description");
+  if (entry.amount > 0 && amountInput) {
+    amountInput.value = formatMoneyInputValue(entry.amount);
+    amountInput.dispatchEvent(new window.Event("input", { bubbles: true }));
+  }
+  if (entry.description && descriptionInput) {
+    descriptionInput.value = entry.description;
+    descriptionInput.dispatchEvent(new window.Event("input", { bubbles: true }));
+  }
+  // What was said outranks a guess from the merchant's name.
+  if (entry.category) {
+    setFormChoiceValue(form, "category", entry.category);
+  }
+  if (entry.source) {
+    setFormChoiceValue(form, "source", entry.source);
+  }
+  if (entry.category || entry.source) {
+    form.dispatchEvent(new window.CustomEvent("quick-expense-prefilled"));
+  }
+  if (entry.daysAgo) {
+    const other = form.elements.namedItem("expenseDateOther");
+    setFormChoiceValue(form, "dateChoice", entry.daysAgo === 1 ? "yesterday" : "other");
+    if (other && entry.daysAgo > 1) {
+      other.value = previousDay(previousDay(todayKey()));
+      other.hidden = false;
+    }
+  }
+  if (!form.elements.namedItem("voice")) {
+    form.insertAdjacentHTML("afterbegin", `<input name="voice" type="hidden" value="1">`);
+  }
+  const note = form.querySelector("[data-voice-heard]");
+  if (note) {
+    note.textContent =
+      entry.amount > 0
+        ? `Escuché: «${entry.heard}». Revisa y toca Registrar gasto.`
+        : `Escuché: «${entry.heard}», pero no entendí el monto. Escríbelo abajo.`;
+    note.hidden = false;
+  }
+  amountInput?.focus({ preventScroll: true });
+  amountInput?.select?.();
+}
+
+// "Me pagaron 200 mil por el diseño": the Dinero extra sheet, filled in the same way.
+function openVoiceIncome(entry) {
+  if (quickExpenseOpen) {
+    closeQuickExpense();
+  }
+  let date = todayKey();
+  for (let day = 0; day < entry.daysAgo; day += 1) {
+    date = previousDay(date);
+  }
+  extraDraft = {
+    amount: entry.amount || "",
+    source: (entry.description || "").slice(0, 36),
+    location: entry.source === "cash" ? "cash" : "account",
+    date,
+    heard: entry.heard,
+    ...(entry.setAsideAfter ? { thenSetAside: entry.name || "" } : {})
+  };
+  planSheet = "extra";
+  menuOpen = false;
+  render();
+}
+
+// "Crea una cajita de 50 mil para regalos" opens Apartar dinero; with "cada mes" or
+// "semanal", the form for a category reserved every period.
+function openVoicePocket(entry) {
+  if (quickExpenseOpen) {
+    closeQuickExpense();
+  }
+  const heard = `Escuché: «${entry.heard}». Revisa y confirma.`;
+  if (entry.kind === "category") {
+    categoryDraft = { name: entry.name, amount: entry.amount || "", cadence: entry.cadence, heard: entry.heard };
+    planSheet = "category";
+  } else {
+    setAsideDraft = { name: entry.name, amount: entry.amount || "", note: heard };
+    planSheet = "setaside";
+  }
+  menuOpen = false;
+  render();
 }
 
 function movementSourceIcon(source) {
@@ -6121,6 +6327,7 @@ function bindEvents() {
   if (transactionForm) {
     bindMerchantRuleSuggestions(transactionForm);
     bindQuickExpenseRepeats(transactionForm);
+    bindVoiceExpense(transactionForm);
     bindExpenseDateField(transactionForm);
     transactionForm.addEventListener("submit", handleTransactionSubmit);
   }
@@ -7160,12 +7367,14 @@ function handleAction(event) {
       periodReportOpen = false;
     },
     "open-category-sheet": () => {
+      categoryDraft = null;
       planSheet = "category";
       menuOpen = false;
       predictionDetailsOpen = false;
       periodReportOpen = false;
     },
     "open-setaside-sheet": () => {
+      setAsideDraft = null;
       planSheet = "setaside";
       menuOpen = false;
       predictionDetailsOpen = false;
@@ -7192,6 +7401,8 @@ function handleAction(event) {
     "close-plan-sheet": () => {
       planSheet = "";
       creditDraft = null;
+      setAsideDraft = null;
+      categoryDraft = null;
       feedbackError = "";
     },
     "open-feedback": () => {
@@ -7839,6 +8050,15 @@ function handleExtraBudgetSubmit(event) {
   }
   extraDraft = null;
   planSheet = "";
+  // "Me pagaron 200 mil, hazme un bolsillo con eso": the money is in, now set it aside.
+  if (data.has("thenSetAside")) {
+    setAsideDraft = {
+      amount,
+      name: cleanText(data.get("thenSetAside"), "") || cleanText(data.get("source"), ""),
+      note: "Ya sumé el dinero extra. Ahora apártalo en su bolsillo."
+    };
+    planSheet = "setaside";
+  }
   saveState();
   render();
 }
@@ -7919,7 +8139,7 @@ function handleTransactionSubmit(event) {
     showNoticeSnackbar(state.lastAlert, { renderNow: false });
   } else {
     const transaction = addTransaction({ merchant, description, amount, category, budgeted, oneOff, source, calendarEventId, date });
-    trackEvent("expense_added", { via: bankNotificationId ? "bank" : calendarEventId ? "planned" : "manual", otherDay: date !== todayKey(), labeled: transaction.labeled });
+    trackEvent("expense_added", { via: bankNotificationId ? "bank" : calendarEventId ? "planned" : data.get("voice") ? "voice" : "manual", otherDay: date !== todayKey(), labeled: transaction.labeled });
     if (bankNotificationId) {
       forgetBankNotification(bankNotificationId);
     }

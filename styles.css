@@ -9701,3 +9701,59 @@ html[data-theme="light"] .skeleton {
   position: absolute;
   inset: -13px -8px;
 }
+
+/* Registro por voz: "Dictar" in Registrar gasto. Dashed, so it reads as an alternative to
+   typing rather than a second primary action. */
+.voice-expense {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 14px;
+  border: 1px dashed var(--ds-primary);
+  border-radius: var(--ds-radius-md);
+  color: var(--ds-ink);
+  background: transparent;
+  text-align: left;
+}
+
+.voice-expense svg {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  color: var(--ds-primary);
+}
+
+.voice-expense span {
+  display: grid;
+  gap: 2px;
+}
+
+.voice-expense strong {
+  font-size: 0.92rem;
+  font-weight: 800;
+}
+
+.voice-expense small {
+  color: var(--ds-muted);
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+.voice-expense.is-listening {
+  border-style: solid;
+  background: var(--ds-primary-soft);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .voice-expense.is-listening svg {
+    animation: voice-listening 1.1s ease-in-out infinite;
+  }
+}
+
+@keyframes voice-listening {
+  50% {
+    transform: scale(1.15);
+  }
+}

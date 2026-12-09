@@ -9,7 +9,7 @@ import { budgetWindow } from "../finance-core.js";
 import { bootApp, returningUserState, settle, todayKey } from "./helpers/boot-app.mjs";
 
 // What the native side would receive, recorded instead of acted on.
-function fakeCapacitor({ launchUrl = "", biometricResult = "success", bank = { enabled: false, permission: false, pending: [] }, screens = [] } = {}) {
+function fakeCapacitor({ launchUrl = "", biometricResult = "success", bank = { enabled: false, permission: false, pending: [] }, screens = [], voice = [] } = {}) {
   const calls = { exited: 0, widget: [], files: [], shares: [], biometricPrompts: 0, bankSettingsOpened: 0, bankBackgroundOpened: 0, bankDismissed: [], bankEnabled: [], bankNotify: [] };
   const listeners = {};
   const plugins = {
@@ -66,6 +66,13 @@ function fakeCapacitor({ launchUrl = "", biometricResult = "success", bank = { e
         calls.bankDismissed.push(...ids);
         bank.pending = bank.pending.filter((item) => !ids.includes(item.id));
         return Promise.resolve();
+      }
+    },
+    // Stands in for VoiceInputPlugin.java: what the phone's speech dialog understood.
+    VoiceInput: {
+      listen() {
+        calls.voiceListens = (calls.voiceListens || 0) + 1;
+        return Promise.resolve({ texts: voice });
       }
     },
     ScreenText: {
@@ -999,6 +1006,130 @@ test("the full history is saved to the phone's Documents, not only handed to the
     assert.match(file.data, /Terpel/);
     assert.match(file.data, /Rappi/, "an older period is included");
     assert.equal(native.calls.shares.length, 0, "kept, not shared");
+  } finally {
+    ui.close();
+  }
+});
+
+// Registro por voz: what was said fills Registrar gasto (or Dinero extra when money came
+// in), and nothing is saved until the user confirms.
+test("dictating an expense fills the form with the amount, the description and the category said", async () => {
+  const native = fakeCapacitor({ voice: ["Gasté 20 mil en almuerzo en comida", "gasté 20 mil en almuerzo en Colombia"] });
+  const savedState = returningUserState({ budgetJobs: [{ id: "food", name: "Comida", amount: 300_000, cadence: "monthly" }] });
+  const ui = await bootApp({ savedState, beforeBoot: native.install });
+  try {
+    await waitFor(ui, '[data-action="open-expense"]');
+    await ui.click('[data-action="open-expense"]');
+    assert.match(ui.text(), /Dictar/);
+    await ui.click("[data-voice-expense]");
+    await settle(ui.window);
+    assert.equal(native.calls.voiceListens, 1);
+    const form = ui.$("#transaction-form");
+    assert.equal(form.elements.namedItem("amount").value.replace(/\D/g, ""), "20000");
+    assert.equal(form.elements.namedItem("description").value, "Almuerzo");
+    assert.equal(form.elements.namedItem("category").value, "food");
+    assert.match(ui.text(), /Escuché: «Gasté 20 mil en almuerzo en comida»/);
+    assert.equal(ui.saved().transactions.length, 0, "nothing is saved before confirming");
+
+    form.requestSubmit();
+    await settle(ui.window);
+    const [saved] = ui.saved().transactions;
+    assert.equal(saved.amount, 20_000);
+    assert.equal(saved.category, "food");
+  } finally {
+    ui.close();
+  }
+});
+
+test("dictating money that came in opens Dinero extra filled in", async () => {
+  const native = fakeCapacitor({ voice: ["Me pagaron 200 mil por el diseño del logo"] });
+  const ui = await bootApp({ savedState: returningUserState(), beforeBoot: native.install });
+  try {
+    await waitFor(ui, '[data-action="open-expense"]');
+    await ui.click('[data-action="open-expense"]');
+    await ui.click("[data-voice-expense]");
+    await settle(ui.window);
+    assert.equal(ui.$("#transaction-form"), null, "the expense form closed");
+    const form = ui.$("#extra-budget-form");
+    assert.ok(form, "Dinero extra opened");
+    assert.equal(form.elements.namedItem("amount").value.replace(/\D/g, ""), "200000");
+    assert.equal(form.elements.namedItem("source").value, "Diseño del logo");
+    assert.match(ui.text(), /Escuché: «Me pagaron 200 mil por el diseño del logo»/);
+  } finally {
+    ui.close();
+  }
+});
+
+test("without speech recognition (a browser that has none), Registrar gasto has no Dictar button", async () => {
+  const ui = await bootApp({ savedState: returningUserState() });
+  try {
+    await waitFor(ui, '[data-action="open-expense"]');
+    await ui.click('[data-action="open-expense"]');
+    assert.ok(ui.$("#transaction-form"));
+    assert.equal(ui.$("[data-voice-expense]"), null);
+  } finally {
+    ui.close();
+  }
+});
+
+test("dictating 'crea una cajita' opens Apartar dinero filled in, and 'cada mes' the recurring form", async () => {
+  const native = fakeCapacitor({ voice: ["Crea una cajita de 50 mil para la Navidad"] });
+  const ui = await bootApp({ savedState: returningUserState(), beforeBoot: native.install });
+  try {
+    await waitFor(ui, '[data-action="open-expense"]');
+    await ui.click('[data-action="open-expense"]');
+    await ui.click("[data-voice-expense]");
+    await settle(ui.window);
+    assert.equal(ui.$("#transaction-form"), null, "the expense form closed");
+    const form = ui.$("#setaside-form");
+    assert.ok(form, "Apartar dinero opened");
+    assert.equal(form.elements.namedItem("name").value, "Navidad");
+    assert.equal(form.elements.namedItem("amount").value.replace(/\D/g, ""), "50000");
+    assert.match(ui.text(), /Escuché: «Crea una cajita de 50 mil para la Navidad»/);
+    assert.equal(ui.saved().budgetJobs.some((job) => job.name === "Navidad"), false, "nothing created before confirming");
+    form.requestSubmit();
+    await settle(ui.window);
+    assert.ok(ui.saved().budgetJobs.some((job) => job.name === "Navidad"), "confirming creates the cajita");
+  } finally {
+    ui.close();
+  }
+});
+
+test("dictating a pocket 'al mes' opens the recurring category form with its frequency", async () => {
+  const native = fakeCapacitor({ voice: ["quiero crear un bolsillo de 300 mil al mes para mercado"] });
+  const ui = await bootApp({ savedState: returningUserState(), beforeBoot: native.install });
+  try {
+    await waitFor(ui, '[data-action="open-expense"]');
+    await ui.click('[data-action="open-expense"]');
+    await ui.click("[data-voice-expense]");
+    await settle(ui.window);
+    const form = ui.$("#budget-job-form");
+    assert.ok(form, "the recurring category form opened");
+    assert.equal(form.elements.namedItem("name").value, "Mercado");
+    assert.equal(form.elements.namedItem("amount").value.replace(/\D/g, ""), "300000");
+    assert.equal(form.elements.namedItem("cadence").value, "monthly");
+  } finally {
+    ui.close();
+  }
+});
+
+test("dictating money that came in for a new pocket adds it, then opens Apartar dinero with it", async () => {
+  const native = fakeCapacitor({ voice: ["me dieron 200 mil por el trabajo de diseño, hazme un bolsillo con eso"] });
+  const ui = await bootApp({ savedState: returningUserState(), beforeBoot: native.install });
+  try {
+    await waitFor(ui, '[data-action="open-expense"]');
+    await ui.click('[data-action="open-expense"]');
+    await ui.click("[data-voice-expense]");
+    await settle(ui.window);
+    const extra = ui.$("#extra-budget-form");
+    assert.ok(extra, "Dinero extra opened first");
+    assert.match(ui.text(), /Después te abro Apartar dinero/);
+    extra.requestSubmit(extra.querySelector('[value="all-free"]'));
+    await settle(ui.window);
+    const form = ui.$("#setaside-form");
+    assert.ok(form, "then Apartar dinero");
+    assert.equal(form.elements.namedItem("name").value, "Trabajo de diseño");
+    assert.equal(form.elements.namedItem("amount").value.replace(/\D/g, ""), "200000");
   } finally {
     ui.close();
   }
